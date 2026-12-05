@@ -60,11 +60,11 @@ public partial class Lobby : Node
 
     public const int DEFAULT_PORT = 7777;
     public const int MAX_PLAYERS = 16;
-    private const int PROTOCOL_VERSION = 1;
-    private const int CHUNK_SIZE = 64 * 1024;
-    private const int CHUNKS_PER_FRAME = 8;
-    private const long MAX_MAP_BYTES = 512L * 1024 * 1024;
-    private const double STATS_INTERVAL = 0.1;
+    private const int protocol_version = 2;
+    private const int chunk_size = 64 * 1024;
+    private const int chunks_per_frame = 8;
+    private const long max_map_bytes = 512L * 1024 * 1024;
+    private const double stats_interval = 0.1;
 
     public static NetState State { get; private set; } = NetState.Offline;
 
@@ -83,20 +83,28 @@ public partial class Lobby : Node
     /// </summary>
     public static event Action RoomUpdated;
 
-    private static readonly JsonSerializerOptions jsonOptions = new() { IncludeFields = true };
+    private static readonly JsonSerializerOptions json_options = new() { IncludeFields = true };
 
-    private record RoomState(string MapName, string MapHash, double Speed, double StartFrom, string CameraMode, string[] Mods);
-
-    private static RoomState room;
     private static bool applyingRemote = false;
     private static bool broadcastQueued = false;
     private static bool revertQueued = false;
     private static ulong lastRevertToast = 0;
     private static string localName = "Player";
     private static string requestedMap = null;
+    private static long mapSource = 0;
     private static ulong matchStartedAt = 0;
     private static double statsTimer = 0;
     private static string lastStatsKey = "";
+    private static uint localMaxCombo = 0;
+
+    public record ChatMessage(string Sender, string Text, bool System);
+
+    public static List<ChatMessage> Chat { get; private set; } = [];
+
+    public static event Action<ChatMessage> ChatReceived;
+
+    private const int max_chat_history = 200;
+    private const int max_chat_length = 300;
 
     private class IncomingMap(string name, int total)
     {
@@ -108,7 +116,7 @@ public partial class Lobby : Node
     private static IncomingMap incoming;
     private static float lastReportedDownload = 0;
 
-    private static readonly Queue<(long Peer, string Name, int Index, int Total, byte[] Data)> outgoingChunks = [];
+    private static readonly Queue<(long Peer, string Name, int Index, int Total, byte[] Data)> outgoing_chunks = [];
 
     #endregion
 
@@ -135,7 +143,8 @@ public partial class Lobby : Node
         // MapParser is autoloaded after us
         Callable.From(() => MapParser.Instance.MapsImportFinished += _ => Callable.From(onMapsImported).CallDeferred()).CallDeferred();
 
-        AddChild(new Scoreboard());
+        AddChild(new MatchLeaderboard());
+        AddChild(new MatchResults());
     }
 
     public override void _Process(double delta)
@@ -144,19 +153,23 @@ public partial class Lobby : Node
             return;
 
         // Stream queued map chunks a few at a time so we don't stall a frame or flood ENet
-        for (int i = 0; i < CHUNKS_PER_FRAME && outgoingChunks.Count > 0; i++)
+        for (int i = 0; i < chunks_per_frame && outgoing_chunks.Count > 0; i++)
         {
-            var chunk = outgoingChunks.Dequeue();
+            var chunk = outgoing_chunks.Dequeue();
 
-            if (Multiplayer.GetPeers().Contains((int)chunk.Peer))
+            // Clients only see the host in GetPeers, other players are reached through it
+            if (Players.Any(p => p.Id == chunk.Peer))
             {
-                RpcId(chunk.Peer, MethodName.ReceiveMapChunk, chunk.Name, chunk.Index, chunk.Total, chunk.Data);
+                RpcId(chunk.Peer, MethodName.receiveMapChunk, chunk.Name, chunk.Index, chunk.Total, chunk.Data);
             }
         }
 
+        if (LocalPlayer?.Playing == true && Game.Attempt != null)
+            localMaxCombo = Math.Max(localMaxCombo, Game.Attempt.Combo);
+
         statsTimer += delta;
 
-        if (statsTimer >= STATS_INTERVAL)
+        if (statsTimer >= stats_interval)
         {
             statsTimer = 0;
             sendLocalStats();
@@ -282,7 +295,10 @@ public partial class Lobby : Node
         HostAddress = $"port {port}";
         State = NetState.Connected;
         Players = [new(localName) { Id = 1, HasMap = Map != null }];
-        room = currentRoomState();
+        hostMode = QueueMode.HostOnly;
+        queue.Clear();
+        last_played.Clear();
+        Room = buildRoom();
 
         Logger.Log($"Multiplayer: hosting on port {port}");
         _ = ToastNotification.Notify($"Hosting on port {port}");
@@ -341,10 +357,13 @@ public partial class Lobby : Node
         Instance.Multiplayer.MultiplayerPeer = new OfflineMultiplayerPeer();
 
         Players = [];
-        room = null;
+        Room = null;
+        queue.Clear();
+        last_played.Clear();
         incoming = null;
         requestedMap = null;
-        outgoingChunks.Clear();
+        outgoing_chunks.Clear();
+        Chat = [];
 
         if (notify)
             _ = ToastNotification.Notify("Left the room");
@@ -354,7 +373,7 @@ public partial class Lobby : Node
 
     private void onConnectedToServer()
     {
-        RpcId(1, MethodName.Hello, localName, PROTOCOL_VERSION, ProjectSettings.GetSetting("application/config/version").AsString());
+        RpcId(1, MethodName.hello, localName, protocol_version, ProjectSettings.GetSetting("application/config/version").AsString());
     }
 
     private void onConnectionFailed()
@@ -387,6 +406,11 @@ public partial class Lobby : Node
         {
             _ = ToastNotification.Notify($"{player.Name} left");
             broadcastRoster();
+            Rpc(MethodName.receiveChat, "", $"{player.Name} left the room", true);
+
+            // Nobody else is guaranteed to have their maps
+            if (queue.RemoveAll(item => item.OwnerId == id) > 0)
+                broadcastRoom();
         }
 
         RoomUpdated?.Invoke();
@@ -396,21 +420,116 @@ public partial class Lobby : Node
 
     #region Room sync
 
-    private static RoomState currentRoomState() =>
-        new(Map?.Name ?? "", Map?.MetadataObjectHash ?? "", Speed, StartFrom, CameraMode.Name, [.. Modifiers.Select(mod => mod.Name)]);
+    /// <summary>
+    /// What the room plays next and what's queued after it. Decided by the host
+    /// </summary>
+    public static RoomInfo Room { get; private set; }
+
+    public static QueueMode Mode => Room?.Mode ?? QueueMode.HostOnly;
+
+    // Host only
+    private static readonly List<QueueItem> queue = [];
+    private static readonly Dictionary<long, int> last_played = [];
+    private static QueueMode hostMode = QueueMode.HostOnly;
+    private static int nextItemId = 1;
+    private static int playCounter = 0;
+
+    public static string ModeName(QueueMode mode) =>
+        mode switch
+        {
+            QueueMode.AllPlayers => "All players",
+            QueueMode.RoundRobin => "Round robin",
+            _ => "Host only",
+        };
+
+    public static Map FindMap(QueueItem item) => item == null ? null : findMap(item.MapName, item.MapHash);
+
+    public static bool CanRemove(QueueItem item) => IsHost || item.OwnerId == LocalId;
+
+    /// <summary>
+    /// Re-check the room after coming back to the menu (e.g. fetch a map we skipped during a match)
+    /// </summary>
+    public static void RefreshRoom()
+    {
+        if (InRoom)
+            applyRoom();
+    }
+
+    private static QueueItem itemFromSelection(long ownerId, string ownerName)
+    {
+        if (Map == null)
+            return null;
+
+        return new QueueItem
+        {
+            OwnerId = ownerId,
+            OwnerName = ownerName,
+            MapName = Map.Name,
+            MapHash = Map.MetadataObjectHash ?? "",
+            Title = Map.PrettyTitle,
+            Mappers = Map.PrettyMappers,
+            DifficultyName = Map.DifficultyName,
+            Difficulty = Map.Difficulty,
+            Length = Map.Length,
+            Speed = Speed,
+            StartFrom = StartFrom,
+            CameraMode = CameraMode.Name,
+            Mods = [.. Modifiers.Select(mod => mod.Name)],
+        };
+    }
+
+    private static List<QueueItem> orderedQueue()
+    {
+        if (hostMode != QueueMode.RoundRobin)
+            return [.. queue];
+
+        // Everyone's first pick before anyone's second, whoever played least recently goes first
+        return
+        [
+            .. queue
+                .Select((item, index) => (item, index, round: queue.Take(index).Count(other => other.OwnerId == item.OwnerId)))
+                .OrderBy(entry => entry.round)
+                .ThenBy(entry => last_played.GetValueOrDefault(entry.item.OwnerId, -1))
+                .ThenBy(entry => entry.index)
+                .Select(entry => entry.item),
+        ];
+    }
+
+    private static RoomInfo buildRoom()
+    {
+        if (hostMode == QueueMode.HostOnly)
+            return new RoomInfo { Mode = hostMode, Current = itemFromSelection(1, LocalPlayer?.Name ?? localName) };
+
+        var ordered = orderedQueue();
+
+        return new RoomInfo
+        {
+            Mode = hostMode,
+            Current = ordered.FirstOrDefault(),
+            Upcoming = [.. ordered.Skip(1)],
+        };
+    }
+
+    private static bool sameItem(QueueItem a, QueueItem b) => a?.Id == b?.Id && a?.MapName == b?.MapName;
+
+    private static void queueBroadcast()
+    {
+        if (broadcastQueued)
+            return;
+
+        broadcastQueued = true;
+        Callable.From(broadcastRoom).CallDeferred();
+    }
 
     private static void onRoomSettingChanged()
     {
-        if (!InRoom || applyingRemote)
+        // In queue modes everyone browses freely, a pick only counts once it's added to the queue
+        if (!InRoom || applyingRemote || Mode != QueueMode.HostOnly)
             return;
 
         if (IsHost)
         {
-            if (!broadcastQueued)
-            {
-                broadcastQueued = true;
-                Callable.From(broadcastRoom).CallDeferred();
-            }
+            queueBroadcast();
         }
         else if (!revertQueued)
         {
@@ -421,7 +540,7 @@ public partial class Lobby : Node
                 {
                     revertQueued = false;
 
-                    if (!InRoom || room == null || matchesRoom())
+                    if (!InRoom || Mode != QueueMode.HostOnly || matchesRoom())
                         return;
 
                     if (Time.GetTicksMsec() - lastRevertToast > 2000)
@@ -438,13 +557,16 @@ public partial class Lobby : Node
 
     private static bool matchesRoom()
     {
-        var current = currentRoomState();
+        var current = Room?.Current;
 
-        return current.MapName == room.MapName
-            && current.Speed == room.Speed
-            && current.StartFrom == room.StartFrom
-            && current.CameraMode == room.CameraMode
-            && current.Mods.Order().SequenceEqual(room.Mods.Order());
+        if (current == null)
+            return true;
+
+        return Map?.Name == current.MapName
+            && Speed == current.Speed
+            && StartFrom == current.StartFrom
+            && CameraMode.Name == current.CameraMode
+            && Modifiers.Select(mod => mod.Name).Order().SequenceEqual(current.Mods.Order());
     }
 
     private static void broadcastRoom()
@@ -454,23 +576,24 @@ public partial class Lobby : Node
         if (!IsHost)
             return;
 
-        var next = currentRoomState();
+        var previous = Room?.Current;
+        Room = buildRoom();
 
-        if (room == null || room.MapName != next.MapName)
+        if (!sameItem(previous, Room.Current))
         {
+            // New map, everyone has to confirm they have it and ready up again
             foreach (var player in Players)
             {
                 player.Ready = false;
-                player.HasMap = player.Id == 1;
+                player.HasMap = false;
                 player.Download = -1;
             }
 
             broadcastRoster();
         }
 
-        room = next;
-        Instance.Rpc(MethodName.SyncRoom, room.MapName, room.MapHash, room.Speed, room.StartFrom, room.CameraMode, room.Mods);
-        RoomUpdated?.Invoke();
+        Instance.Rpc(MethodName.syncRoom, JsonSerializer.Serialize(Room, json_options));
+        applyRoom();
     }
 
     private static void broadcastRoster()
@@ -478,7 +601,7 @@ public partial class Lobby : Node
         if (!IsHost)
             return;
 
-        Instance.Rpc(MethodName.SyncRoster, JsonSerializer.Serialize(Players, jsonOptions));
+        Instance.Rpc(MethodName.syncRoster, JsonSerializer.Serialize(Players, json_options));
         RoomUpdated?.Invoke();
     }
 
@@ -496,10 +619,24 @@ public partial class Lobby : Node
 
     private static void applyRoom()
     {
-        if (room == null || IsHost)
+        if (!InRoom && State != NetState.Connecting)
             return;
 
-        var map = findMap(room.MapName, room.MapHash);
+        var current = Room?.Current;
+
+        if (!IsHost && Mode == QueueMode.HostOnly && current != null)
+            syncSelection(current);
+
+        ensureMap(current);
+        RoomUpdated?.Invoke();
+    }
+
+    /// <summary>
+    /// Host only mode: mirror the host's map and settings in our own menus
+    /// </summary>
+    private static void syncSelection(QueueItem current)
+    {
+        var map = FindMap(current);
 
         applyingRemote = true;
 
@@ -514,53 +651,93 @@ public partial class Lobby : Node
                     SetMap(map);
             }
 
-            SetSpeed(room.Speed);
-            SetStartFrom(room.StartFrom);
+            SetSpeed(current.Speed);
+            SetStartFrom(current.StartFrom);
 
-            var cameraMode = Rhythia.CameraModes.FirstOrDefault(mode => mode.Name == room.CameraMode);
+            var cameraMode = Rhythia.CameraModes.FirstOrDefault(mode => mode.Name == current.CameraMode);
 
             if (cameraMode != null)
                 SetCameraMode(cameraMode);
 
             foreach (var mod in Rhythia.Modifiers)
             {
-                SetModifier(mod, room.Mods.Contains(mod.Name));
+                SetModifier(mod, current.Mods.Contains(mod.Name));
             }
         }
         finally
         {
             applyingRemote = false;
         }
-
-        if (map != null)
-        {
-            requestedMap = null;
-            reportMapStatus(true, -1);
-        }
-        else if (!string.IsNullOrEmpty(room.MapName) && requestedMap != room.MapName)
-        {
-            requestedMap = room.MapName;
-            incoming = null;
-            lastReportedDownload = 0;
-            reportMapStatus(false, 0);
-            Instance.RpcId(1, MethodName.RequestMap, room.MapName);
-            _ = ToastNotification.Notify("Downloading map from host...");
-        }
-
-        RoomUpdated?.Invoke();
     }
 
-    private static void reportMapStatus(bool hasMap, float download)
+    /// <summary>
+    /// Make sure we have the current map, downloading it from whoever picked it if not
+    /// </summary>
+    private static void ensureMap(QueueItem current)
+    {
+        if (current == null)
+        {
+            reportMapStatus(true, -1);
+            return;
+        }
+
+        if (FindMap(current) != null)
+        {
+            if (requestedMap == current.MapName)
+                requestedMap = null;
+
+            reportMapStatus(true, -1);
+            return;
+        }
+
+        // Don't download in the middle of a song, we'll pick it up once we're done
+        if (LocalPlayer is { Playing: true, Finished: false })
+            return;
+
+        // Already downloading it, or it failed and we don't want to loop
+        if (requestedMap == current.MapName)
+            return;
+
+        if (current.OwnerId == LocalId || !Players.Any(p => p.Id == current.OwnerId))
+        {
+            reportMapStatus(false, -1);
+            return;
+        }
+
+        requestedMap = current.MapName;
+        mapSource = current.OwnerId;
+        incoming = null;
+        lastReportedDownload = 0;
+
+        reportMapStatus(false, 0);
+        Instance.RpcId(current.OwnerId, MethodName.requestMap, current.MapName);
+        _ = ToastNotification.Notify($"Downloading map from {current.OwnerName}...");
+    }
+
+    private static void reportMapStatus(bool hasMap, float download, bool force = false)
     {
         var local = LocalPlayer;
 
         if (local != null)
         {
+            if (!force && local.HasMap == hasMap && local.Download == download)
+                return;
+
             local.HasMap = hasMap;
             local.Download = download;
         }
 
-        Instance.RpcId(1, MethodName.UpdateMapStatus, hasMap, download);
+        if (IsHost)
+        {
+            if (!hasMap && local != null)
+                local.Ready = false;
+
+            broadcastRoster();
+        }
+        else
+        {
+            Instance.RpcId(1, MethodName.updateMapStatus, hasMap, download);
+        }
     }
 
     private static string sanitizeName(string name)
@@ -574,16 +751,16 @@ public partial class Lobby : Node
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void Hello(string name, int protocol, string gameVersion)
+    private void hello(string name, int protocol, string gameVersion)
     {
         if (!IsHost)
             return;
 
         long sender = Multiplayer.GetRemoteSenderId();
 
-        if (protocol != PROTOCOL_VERSION)
+        if (protocol != protocol_version)
         {
-            RpcId(sender, MethodName.Kicked, $"Version mismatch (host is on {ProjectSettings.GetSetting("application/config/version")})");
+            RpcId(sender, MethodName.showToast, $"Version mismatch (host is on {ProjectSettings.GetSetting("application/config/version")})");
             (Multiplayer.MultiplayerPeer as ENetMultiplayerPeer)?.GetPeer((int)sender)?.PeerDisconnectLater();
             return;
         }
@@ -602,21 +779,22 @@ public partial class Lobby : Node
         Logger.Log($"Multiplayer: {unique} joined (peer {sender}, v{gameVersion})");
 
         broadcastRoster();
+        Rpc(MethodName.receiveChat, "", $"{unique} joined the room", true);
 
-        room = currentRoomState();
-        RpcId(sender, MethodName.SyncRoom, room.MapName, room.MapHash, room.Speed, room.StartFrom, room.CameraMode, room.Mods);
+        Room ??= buildRoom();
+        RpcId(sender, MethodName.syncRoom, JsonSerializer.Serialize(Room, json_options));
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void Kicked(string reason)
+    private void showToast(string message)
     {
-        _ = ToastNotification.Notify(reason, 2);
+        _ = ToastNotification.Notify(message, 2);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void SyncRoster(string json)
+    private void syncRoster(string json)
     {
-        var roster = JsonSerializer.Deserialize<List<Player>>(json, jsonOptions) ?? [];
+        var roster = JsonSerializer.Deserialize<List<Player>>(json, json_options) ?? [];
 
         // Keep our own live stats, they're fresher than the host's copy
         var local = LocalPlayer;
@@ -632,6 +810,7 @@ public partial class Lobby : Node
             self.Misses = local.Misses;
             self.Accuracy = local.Accuracy;
             self.Progress = local.Progress;
+            self.MaxCombo = local.MaxCombo;
         }
 
         Players = roster;
@@ -646,9 +825,17 @@ public partial class Lobby : Node
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void SyncRoom(string mapName, string mapHash, double speed, double startFrom, string cameraMode, string[] mods)
+    private void syncRoom(string json)
     {
-        room = new(mapName, mapHash, speed, startFrom, cameraMode, mods);
+        try
+        {
+            Room = JsonSerializer.Deserialize<RoomInfo>(json, json_options);
+        }
+        catch (JsonException e)
+        {
+            Logger.Error($"Multiplayer: bad room state from host: {e.Message}");
+            return;
+        }
 
         if (!MapManager.Initialized)
         {
@@ -660,7 +847,7 @@ public partial class Lobby : Node
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void UpdateMapStatus(bool hasMap, float download)
+    private void updateMapStatus(bool hasMap, float download)
     {
         if (!IsHost)
             return;
@@ -680,7 +867,7 @@ public partial class Lobby : Node
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void SetReady(bool ready)
+    private void setReady(bool ready)
     {
         if (!IsHost)
             return;
@@ -696,12 +883,162 @@ public partial class Lobby : Node
 
     #endregion
 
+    #region Queue
+
+    public static void SetQueueMode(QueueMode mode)
+    {
+        if (!IsHost || mode == hostMode)
+            return;
+
+        if (hostMode == QueueMode.HostOnly)
+        {
+            // Carry the host's current pick over as the first queued map
+            queue.Clear();
+
+            var seed = itemFromSelection(1, LocalPlayer?.Name ?? localName);
+
+            if (seed != null)
+            {
+                seed.Id = nextItemId++;
+                queue.Add(seed);
+            }
+        }
+        else if (mode == QueueMode.HostOnly)
+        {
+            queue.Clear();
+        }
+
+        hostMode = mode;
+        Instance.Rpc(MethodName.receiveChat, "", $"Queue mode changed to {ModeName(mode)}", true);
+        broadcastRoom();
+    }
+
+    /// <summary>
+    /// Queue whatever we have selected in song select, with our current speed and mods
+    /// </summary>
+    public static void AddSelectionToQueue()
+    {
+        var item = itemFromSelection(LocalId, LocalPlayer?.Name ?? localName);
+
+        if (item == null)
+        {
+            _ = ToastNotification.Notify("Pick a map first", 1);
+            return;
+        }
+
+        if (IsHost)
+            Instance.addItem(item, LocalId);
+        else
+            Instance.RpcId(1, MethodName.requestAddItem, JsonSerializer.Serialize(item, json_options));
+    }
+
+    public static void RemoveFromQueue(int itemId)
+    {
+        if (IsHost)
+            Instance.removeItem(itemId, LocalId);
+        else
+            Instance.RpcId(1, MethodName.requestRemoveItem, itemId);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void requestAddItem(string json)
+    {
+        if (!IsHost)
+            return;
+
+        QueueItem item;
+
+        try
+        {
+            item = JsonSerializer.Deserialize<QueueItem>(json, json_options);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        if (item != null)
+            addItem(item, Multiplayer.GetRemoteSenderId());
+    }
+
+    private void addItem(QueueItem item, long ownerId)
+    {
+        var owner = Players.FirstOrDefault(p => p.Id == ownerId);
+
+        // The name becomes a folder on everyone's disk, so reject anything path-like
+        if (owner == null || hostMode == QueueMode.HostOnly || string.IsNullOrEmpty(item.MapName))
+            return;
+
+        if (item.MapName.IndexOfAny(['/', '\\']) >= 0 || item.MapName.Contains(".."))
+            return;
+
+        item.Id = nextItemId++;
+        item.OwnerId = ownerId;
+        item.OwnerName = owner.Name;
+        item.Mods ??= [];
+        item.Speed = Math.Clamp(item.Speed, 0.05, 10);
+
+        queue.Add(item);
+        Rpc(MethodName.receiveChat, "", $"{owner.Name} queued {item.Title}", true);
+        broadcastRoom();
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void requestRemoveItem(int itemId)
+    {
+        if (IsHost)
+            removeItem(itemId, Multiplayer.GetRemoteSenderId());
+    }
+
+    private void removeItem(int itemId, long requester)
+    {
+        var item = queue.Find(i => i.Id == itemId);
+
+        // Only the host or whoever queued it
+        if (item == null || (requester != 1 && item.OwnerId != requester))
+            return;
+
+        queue.Remove(item);
+        Rpc(MethodName.receiveChat, "", $"{item.Title} was removed from the queue", true);
+        broadcastRoom();
+    }
+
+    #endregion
+
     #region Match
 
     /// <summary>
-    /// Called instead of Game.Play when in a room. Host starts the match, clients toggle ready
+    /// Called instead of Game.Play when in a room. Song select only picks the map, matches start from the lobby
     /// </summary>
     public static void PlayPressed()
+    {
+        if (!InRoom)
+            return;
+
+        if (Mode != QueueMode.HostOnly)
+            AddSelectionToQueue();
+
+        OpenLobby();
+    }
+
+    /// <summary>
+    /// Switch the main menu to the multiplayer lobby, if we're on it
+    /// </summary>
+    public static void OpenLobby()
+    {
+        if (SceneManager.Scene is MainMenu menu && menu.MultiplayerMenu != null)
+            menu.Transition(menu.MultiplayerMenu);
+    }
+
+    /// <summary>
+    /// Players in the room who still need to ready up or get the map before the host can start
+    /// </summary>
+    public static Player[] WaitingFor => [.. Players.Where(p => p.Id != 1 && (!p.Ready || !p.HasMap))];
+
+    /// <summary>
+    /// The lobby's main button. Host starts the match, clients toggle ready
+    /// </summary>
+    public static void ReadyOrStart()
     {
         if (!InRoom)
             return;
@@ -719,32 +1056,48 @@ public partial class Lobby : Node
                 return;
             }
 
-            Instance.RpcId(1, MethodName.SetReady, !local.Ready);
-            return;
-        }
-
-        if (Map == null)
-        {
-            _ = ToastNotification.Notify("Pick a map first", 1);
+            Instance.RpcId(1, MethodName.setReady, !local.Ready);
             return;
         }
 
         // Make sure clients have the exact settings we're about to play with
         broadcastRoom();
 
-        var waiting = Players.Where(p => p.Id != 1 && (!p.Ready || !p.HasMap)).Select(p => p.Name).ToArray();
+        var current = Room?.Current;
 
-        if (waiting.Length > 0)
+        if (current == null)
         {
-            _ = ToastNotification.Notify($"Waiting for: {string.Join(", ", waiting)}", 1);
+            _ = ToastNotification.Notify(Mode == QueueMode.HostOnly ? "Pick a map first" : "Add a map to the queue first", 1);
             return;
         }
 
-        Instance.Rpc(MethodName.StartMatch, room.MapName, room.MapHash, room.Speed, room.StartFrom, room.CameraMode, room.Mods);
+        if (LocalPlayer?.HasMap != true)
+        {
+            _ = ToastNotification.Notify("You don't have this map yet", 1);
+            return;
+        }
+
+        var waiting = WaitingFor;
+
+        if (waiting.Length > 0)
+        {
+            _ = ToastNotification.Notify($"Waiting for: {string.Join(", ", waiting.Select(p => p.Name))}", 1);
+            return;
+        }
+
+        Instance.Rpc(MethodName.startMatch, current.MapName, current.MapHash, current.Speed, current.StartFrom, current.CameraMode, current.Mods);
+
+        // Played items leave the queue, the next one comes up for after this match
+        if (hostMode != QueueMode.HostOnly)
+        {
+            queue.RemoveAll(item => item.Id == current.Id);
+            last_played[current.OwnerId] = ++playCounter;
+            broadcastRoom();
+        }
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void StartMatch(string mapName, string mapHash, double speed, double startFrom, string cameraMode, string[] mods)
+    private void startMatch(string mapName, string mapHash, double speed, double startFrom, string cameraMode, string[] mods)
     {
         foreach (var player in Players)
         {
@@ -768,6 +1121,7 @@ public partial class Lobby : Node
 
         matchStartedAt = Time.GetTicksMsec();
         lastStatsKey = "";
+        localMaxCombo = 0;
 
         // A stale queued start from a previous scene shouldn't block the match
         Game.StartQueued = false;
@@ -791,30 +1145,34 @@ public partial class Lobby : Node
         bool finished = attempt.Stopped || leftGame;
         double progress = attempt.Map.Length > 0 ? Math.Clamp(attempt.Progress / attempt.Map.Length, 0, 1) : 0;
 
-        string key = $"{attempt.Score}|{attempt.Combo}|{attempt.Misses}|{attempt.Alive}|{finished}|{progress:F2}";
+        string key = $"{attempt.Score}|{attempt.Combo}|{localMaxCombo}|{attempt.Misses}|{attempt.Alive}|{finished}|{progress:F2}";
 
         if (key == lastStatsKey)
             return;
 
         lastStatsKey = key;
 
-        var method = finished ? MethodName.ReportFinalStats : MethodName.ReportStats;
-        Rpc(method, attempt.Score, attempt.Combo, attempt.Misses, attempt.Accuracy, progress, attempt.Alive, finished);
+        var method = finished ? MethodName.reportFinalStats : MethodName.reportStats;
+        Rpc(method, attempt.Score, attempt.Combo, localMaxCombo, attempt.Misses, attempt.Accuracy, progress, attempt.Alive, finished);
+
+        // Downloads wait until we're done playing, catch up on the next map now
+        if (finished)
+            Callable.From(applyRoom).CallDeferred();
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = true, TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
-    private void ReportStats(uint score, uint combo, uint misses, double accuracy, double progress, bool alive, bool finished)
+    private void reportStats(uint score, uint combo, uint maxCombo, uint misses, double accuracy, double progress, bool alive, bool finished)
     {
-        applyStats(score, combo, misses, accuracy, progress, alive, finished);
+        applyStats(score, combo, maxCombo, misses, accuracy, progress, alive, finished);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = true, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void ReportFinalStats(uint score, uint combo, uint misses, double accuracy, double progress, bool alive, bool finished)
+    private void reportFinalStats(uint score, uint combo, uint maxCombo, uint misses, double accuracy, double progress, bool alive, bool finished)
     {
-        applyStats(score, combo, misses, accuracy, progress, alive, finished);
+        applyStats(score, combo, maxCombo, misses, accuracy, progress, alive, finished);
     }
 
-    private void applyStats(uint score, uint combo, uint misses, double accuracy, double progress, bool alive, bool finished)
+    private void applyStats(uint score, uint combo, uint maxCombo, uint misses, double accuracy, double progress, bool alive, bool finished)
     {
         long sender = Multiplayer.GetRemoteSenderId();
 
@@ -829,6 +1187,7 @@ public partial class Lobby : Node
         player.Playing = true;
         player.Score = score;
         player.Combo = combo;
+        player.MaxCombo = Math.Max(player.MaxCombo, maxCombo);
         player.Misses = misses;
         player.Accuracy = accuracy;
         player.Progress = progress;
@@ -838,14 +1197,61 @@ public partial class Lobby : Node
 
     #endregion
 
-    #region Map transfer
+    #region Chat
+
+    public static void SendChat(string text)
+    {
+        text = (text ?? "").Trim();
+
+        if (!InRoom || text == "")
+            return;
+
+        if (text.Length > max_chat_length)
+            text = text[..max_chat_length];
+
+        if (IsHost)
+            Instance.Rpc(MethodName.receiveChat, LocalPlayer?.Name ?? "Host", text, false);
+        else
+            Instance.RpcId(1, MethodName.relayChat, text);
+    }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void RequestMap(string mapName)
+    private void relayChat(string text)
     {
         if (!IsHost)
             return;
 
+        // Use the name the host knows, so clients can't speak as someone else
+        var player = Players.FirstOrDefault(p => p.Id == Multiplayer.GetRemoteSenderId());
+        text = (text ?? "").Trim();
+
+        if (player == null || text == "")
+            return;
+
+        Rpc(MethodName.receiveChat, player.Name, text.Length > max_chat_length ? text[..max_chat_length] : text, false);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void receiveChat(string sender, string text, bool system)
+    {
+        var message = new ChatMessage(sender, text, system);
+
+        Chat.Add(message);
+
+        if (Chat.Count > max_chat_history)
+            Chat.RemoveAt(0);
+
+        ChatReceived?.Invoke(message);
+    }
+
+    #endregion
+
+    #region Map transfer
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void requestMap(string mapName)
+    {
+        // Whoever picked a map serves it, so this isn't host only
         long sender = Multiplayer.GetRemoteSenderId();
         var map = MapManager.Maps.FirstOrDefault(m => m.Name == mapName);
 
@@ -859,15 +1265,15 @@ public partial class Lobby : Node
             try
             {
                 byte[] data = packMap(folder, mapName);
-                int total = (int)Math.Ceiling(data.Length / (double)CHUNK_SIZE);
+                int total = (int)Math.Ceiling(data.Length / (double)chunk_size);
 
                 Callable
                     .From(() =>
                     {
                         for (int i = 0; i < total; i++)
                         {
-                            int start = i * CHUNK_SIZE;
-                            outgoingChunks.Enqueue((sender, mapName, i, total, data[start..Math.Min(start + CHUNK_SIZE, data.Length)]));
+                            int start = i * chunk_size;
+                            outgoing_chunks.Enqueue((sender, mapName, i, total, data[start..Math.Min(start + chunk_size, data.Length)]));
                         }
 
                         Logger.Log($"Multiplayer: sending {mapName} to peer {sender} ({data.Length / 1024}KB, {total} chunks)");
@@ -897,14 +1303,17 @@ public partial class Lobby : Node
         return stream.ToArray();
     }
 
-    [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable, TransferChannel = 1)]
-    private void ReceiveMapChunk(string mapName, int index, int total, byte[] data)
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable, TransferChannel = 1)]
+    private void receiveMapChunk(string mapName, int index, int total, byte[] data)
     {
-        // The name becomes a path on disk, don't let the host write outside the maps folder
+        if (Multiplayer.GetRemoteSenderId() != mapSource)
+            return;
+
+        // The name becomes a path on disk, don't let the sender write outside the maps folder
         if (mapName != requestedMap || mapName.IndexOfAny(['/', '\\']) >= 0 || mapName.Contains("..") || total <= 0)
             return;
 
-        if ((long)total * CHUNK_SIZE > MAX_MAP_BYTES || index < 0 || index >= total)
+        if ((long)total * chunk_size > max_map_bytes || index < 0 || index >= total)
             return;
 
         if (incoming == null || incoming.Name != mapName || incoming.Chunks.Length != total)
@@ -921,14 +1330,13 @@ public partial class Lobby : Node
 
         if (incoming.Received < total)
         {
-            if (local != null)
-                local.Download = progress;
+            local?.Download = progress;
 
             // Don't spam the host with every chunk
             if (progress - lastReportedDownload >= 0.1f || progress < lastReportedDownload)
             {
                 lastReportedDownload = progress;
-                reportMapStatus(false, progress);
+                reportMapStatus(false, progress, true);
             }
 
             RoomUpdated?.Invoke();
@@ -963,18 +1371,20 @@ public partial class Lobby : Node
 
     private void onMapsImported()
     {
-        if (!InRoom || IsHost || room == null || LocalPlayer?.HasMap == true)
+        var current = Room?.Current;
+
+        if (!InRoom || current == null || LocalPlayer?.HasMap == true)
             return;
 
-        if (findMap(room.MapName, room.MapHash) == null)
+        if (FindMap(current) == null)
         {
             MapCache.Load(false);
         }
 
-        if (findMap(room.MapName, room.MapHash) == null)
+        if (FindMap(current) == null)
         {
             // Leave requestedMap set so we don't re-request in a loop
-            _ = ToastNotification.Notify("Couldn't import the host's map", 2);
+            _ = ToastNotification.Notify("Couldn't import the downloaded map", 2);
             reportMapStatus(false, -1);
             return;
         }

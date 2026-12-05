@@ -9,6 +9,7 @@ public partial class MainMenu : BaseScene
 
     public Panel HomeMenu;
     public Panel PlayMenu;
+    public MultiplayerMenu MultiplayerMenu;
     public Panel TopBar;
     public JukeboxPanel Jukebox;
     public MapList MapList;
@@ -35,6 +36,21 @@ public partial class MainMenu : BaseScene
 
         CurrentMenu = HomeMenu;
 
+        // Created in code, so FindChild in the wiring below (owned nodes only) won't see it. Wired up directly instead
+        MultiplayerMenu = new MultiplayerMenu { Name = "Multiplayer" };
+        menuHolder.AddChild(MultiplayerMenu);
+
+        var multiplayerButton = new Button
+        {
+            Name = "Multiplayer",
+            Text = "Multiplayer",
+            Flat = true,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+        };
+        multiplayerButton.AddThemeFontSizeOverride("font_size", 18);
+        multiplayerButton.Pressed += () => Transition(MultiplayerMenu);
+        topBarButtonsContainer.AddChild(multiplayerButton);
+
         Input.MouseMode = SettingsManager.Instance.Settings.UseCursorInMenus ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
 
         List<Node> menuButtons = [];
@@ -54,21 +70,6 @@ public partial class MainMenu : BaseScene
                 button.Pressed += () => Transition(menu);
             }
         }
-
-        var multiplayerPanel = new MultiplayerPanel();
-        AddChild(multiplayerPanel);
-
-        var multiplayerButton = new Button
-        {
-            Name = "Multiplayer",
-            Text = "Multiplayer",
-            Flat = true,
-            ToggleMode = true,
-            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
-        };
-        multiplayerButton.AddThemeFontSizeOverride("font_size", 18);
-        multiplayerButton.Toggled += shown => multiplayerPanel.Visible = shown;
-        topBarButtonsContainer.AddChild(multiplayerButton);
     }
 
     public override void _Input(InputEvent @event)
@@ -122,6 +123,13 @@ public partial class MainMenu : BaseScene
         }
 
         SoundManager.RefreshMenuMusicPlayback();
+
+        // Coming back from a match lands in the lobby, like osu!
+        if (Lobby.InRoom)
+        {
+            Transition(MultiplayerMenu, true);
+            Lobby.RefreshRoom();
+        }
 
         if (SettingsManager.Instance.Settings.AutoplayJukebox.Value && !SoundManager.Song.Playing && SoundManager.Map != null)
         {
