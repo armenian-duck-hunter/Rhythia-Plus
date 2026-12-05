@@ -54,6 +54,21 @@ public partial class MainMenu : BaseScene
                 button.Pressed += () => Transition(menu);
             }
         }
+
+        var multiplayerPanel = new MultiplayerPanel();
+        AddChild(multiplayerPanel);
+
+        var multiplayerButton = new Button
+        {
+            Name = "Multiplayer",
+            Text = "Multiplayer",
+            Flat = true,
+            ToggleMode = true,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+        };
+        multiplayerButton.AddThemeFontSizeOverride("font_size", 18);
+        multiplayerButton.Toggled += shown => multiplayerPanel.Visible = shown;
+        topBarButtonsContainer.AddChild(multiplayerButton);
     }
 
     public override void _Input(InputEvent @event)

@@ -325,6 +325,12 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
         startButton.Pressed += () =>
         {
+            if (Lobby.InRoom)
+            {
+                Lobby.PlayPressed();
+                return;
+            }
+
             Game.Play(Map, Lobby.Speed, Lobby.StartFrom, Lobby.CameraMode, Lobby.Modifiers);
         };
 

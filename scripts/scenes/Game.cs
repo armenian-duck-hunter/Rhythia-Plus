@@ -231,6 +231,12 @@ public partial class Game : BaseScene
 
     public void Restart()
     {
+        if (Lobby.InRoom)
+        {
+            _ = ToastNotification.Notify("Can't restart during a multiplayer match", 1);
+            return;
+        }
+
         Runner.Fail();
         Runner.Stop(false);
 

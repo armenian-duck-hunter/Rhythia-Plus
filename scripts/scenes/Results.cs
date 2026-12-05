@@ -173,6 +173,12 @@ public partial class Results : BaseScene
 
     public static void Replay()
     {
+        if (Lobby.InRoom)
+        {
+            _ = ToastNotification.Notify("Wait for the host to start the next match", 1);
+            return;
+        }
+
         var attempt = Game.Attempt;
 
         Map map = MapParser.Decode(attempt.Map.FolderPath);
