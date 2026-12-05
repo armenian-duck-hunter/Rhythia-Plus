@@ -19,6 +19,8 @@ public partial class MultiplayerMenu : Panel
 
     private Control content;
     private MarginContainer margin;
+    private Control leavePrompt;
+    private Label leavePromptText;
 
     // Offline
     private LineEdit nameInput;
@@ -83,21 +85,40 @@ public partial class MultiplayerMenu : Panel
         margin.AddChild(connectingView);
         margin.AddChild(roomView);
 
-        Lobby.RoomUpdated += queueRefresh;
-        Lobby.ChatReceived += appendChat;
+        leavePrompt = buildLeavePrompt();
+        content.AddChild(leavePrompt);
+
         Lobby.Instance.MapChanged += _ => queueRefresh();
         Lobby.Instance.SpeedChanged += _ => queueRefresh();
         Lobby.Instance.StartFromChanged += _ => queueRefresh();
         Lobby.Instance.CameraModeChanged += _ => queueRefresh();
         Lobby.Instance.ModifiersChanged += _ => queueRefresh();
 
-        TreeExiting += () =>
-        {
-            Lobby.RoomUpdated -= queueRefresh;
-            Lobby.ChatReceived -= appendChat;
-        };
-
         refresh();
+    }
+
+    // The main menu leaves the tree during matches and is reused after, so (re)subscribe on every entry
+    public override void _EnterTree()
+    {
+        Lobby.RoomUpdated += queueRefresh;
+        Lobby.ChatReceived += appendChat;
+
+        if (chatLog == null)
+            return;
+
+        // Catch up on anything that happened while we were away
+        chatLog.Clear();
+
+        foreach (var message in Lobby.Chat)
+            appendChat(message);
+
+        queueRefresh();
+    }
+
+    public override void _ExitTree()
+    {
+        Lobby.RoomUpdated -= queueRefresh;
+        Lobby.ChatReceived -= appendChat;
     }
 
     private void updateLayout()
@@ -130,6 +151,9 @@ public partial class MultiplayerMenu : Panel
     {
         refreshQueued = false;
 
+        if (Lobby.State != Lobby.NetState.Connected)
+            leavePrompt.Visible = false;
+
         // Don't carry the last room's chat into the next one
         if (Lobby.State != Lobby.NetState.Connected)
             chatLog.Clear();
@@ -148,6 +172,82 @@ public partial class MultiplayerMenu : Panel
                 break;
         }
     }
+
+    #region Leave prompt
+
+    /// <summary>
+    /// Escape in the lobby asks before leaving, pressing it again cancels
+    /// </summary>
+    public void ToggleLeavePrompt()
+    {
+        if (leavePrompt.Visible)
+        {
+            leavePrompt.Visible = false;
+            return;
+        }
+
+        if (!Lobby.InRoom)
+            return;
+
+        leavePromptText.Text = Lobby.IsHost
+            ? "Are you sure you want to leave the lobby? You're the host, so the room will close for everyone."
+            : "Are you sure you want to leave the lobby?";
+        leavePrompt.Visible = true;
+    }
+
+    private Control buildLeavePrompt()
+    {
+        var root = new Control { Visible = false };
+        root.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+        // Swallows clicks so the lobby underneath can't be used while asking
+        var dim = new ColorRect { Color = new Color(0, 0, 0, 0.6f), MouseFilter = MouseFilterEnum.Stop };
+        dim.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        root.AddChild(dim);
+
+        var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        root.AddChild(center);
+
+        var card = S.Card(S.BACKGROUND, 28, 24);
+        card.CustomMinimumSize = new Vector2(460, 0);
+        center.AddChild(card);
+
+        var column = new VBoxContainer();
+        column.AddThemeConstantOverride("separation", 16);
+        card.AddChild(column);
+
+        column.AddChild(S.Label("Leave the lobby?", 24, S.BLACK));
+
+        leavePromptText = S.Label("", 15, S.REGULAR, S.DIM);
+        leavePromptText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        column.AddChild(leavePromptText);
+
+        var buttons = new HBoxContainer();
+        buttons.AddThemeConstantOverride("separation", 12);
+        column.AddChild(buttons);
+
+        var stay = S.Button("Stay", () => leavePrompt.Visible = false, new Color(1, 1, 1, 0.12f), height: 44);
+        stay.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        buttons.AddChild(stay);
+
+        var leave = S.Button(
+            "Leave",
+            () =>
+            {
+                leavePrompt.Visible = false;
+                Lobby.Disconnect();
+            },
+            S.RED.Darkened(0.25f),
+            height: 44
+        );
+        leave.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        buttons.AddChild(leave);
+
+        return root;
+    }
+
+    #endregion
 
     #region Offline
 
@@ -508,12 +608,6 @@ public partial class MultiplayerMenu : Panel
 
         // Footer
         refreshAction(local);
-
-        if (chatLog.GetParsedText() == "" && Lobby.Chat.Count > 0)
-        {
-            foreach (var message in Lobby.Chat)
-                appendChat(message);
-        }
     }
 
     private void refreshModeSwitch()

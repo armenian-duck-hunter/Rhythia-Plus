@@ -79,7 +79,7 @@ public partial class MainMenu : BaseScene
             switch (mouseButton.ButtonIndex)
             {
                 case MouseButton.Xbutton1:
-                    Transition(HomeMenu);
+                    goBack();
                     break;
                 case MouseButton.Xbutton2:
                     Transition(LastMenu);
@@ -95,10 +95,28 @@ public partial class MainMenu : BaseScene
             switch (key.Keycode)
             {
                 case Key.Escape:
-                    Transition(HomeMenu);
+                    goBack();
                     break;
             }
         }
+    }
+
+    private void goBack()
+    {
+        // In a room, osu!-style: song select goes back to the lobby, and the lobby asks before leaving
+        if (Lobby.InRoom && CurrentMenu == MultiplayerMenu)
+        {
+            MultiplayerMenu.ToggleLeavePrompt();
+            return;
+        }
+
+        if (Lobby.InRoom && CurrentMenu == PlayMenu)
+        {
+            Transition(MultiplayerMenu);
+            return;
+        }
+
+        Transition(HomeMenu);
     }
 
     public override void Load()
