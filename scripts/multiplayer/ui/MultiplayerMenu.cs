@@ -14,8 +14,6 @@ public partial class MultiplayerMenu : Panel
     private Control roomView;
     private bool refreshQueued = false;
 
-    // Everything is laid out at this size, then scaled up uniformly to fit the window
-    private static readonly Vector2 reference_size = new(1280, 720);
     private const float top_bar_height = 72;
     private const float bottom_bar_height = 72;
 
@@ -107,7 +105,7 @@ public partial class MultiplayerMenu : Panel
         if (Size.X <= 0 || Size.Y <= 0)
             return;
 
-        float scale = Mathf.Max(1, Mathf.Min(Size.X / reference_size.X, Size.Y / reference_size.Y));
+        float scale = S.UiScale(Size);
 
         content.Position = Vector2.Zero;
         content.Scale = new Vector2(scale, scale);

@@ -10,6 +10,7 @@ public partial class MatchResults : CanvasLayer
     private const double refresh_interval = 0.25;
 
     private Control overlay;
+    private Control content;
     private Button reopenButton;
     private Label mapTitle;
     private Label mapInfo;
@@ -33,13 +34,18 @@ public partial class MatchResults : CanvasLayer
         background.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         overlay.AddChild(background);
 
+        // Laid out at the reference size and scaled to the window, like the lobby
+        content = new Control();
+        overlay.AddChild(content);
+        overlay.Resized += updateLayout;
+
         var margin = new MarginContainer();
         margin.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         margin.AddThemeConstantOverride("margin_left", 64);
         margin.AddThemeConstantOverride("margin_right", 64);
         margin.AddThemeConstantOverride("margin_top", 40);
         margin.AddThemeConstantOverride("margin_bottom", 32);
-        overlay.AddChild(margin);
+        content.AddChild(margin);
 
         var column = new VBoxContainer();
         column.AddThemeConstantOverride("separation", 14);
@@ -90,15 +96,30 @@ public partial class MatchResults : CanvasLayer
         footer.AddChild(S.Button("Back to lobby", backToLobby, S.ACCENT, 18, 240, 48));
 
         // Small button to bring the standings back after viewing personal results
-        reopenButton = S.Button("Match results", () => open(false), S.ACCENT, 15, height: 40);
+        reopenButton = S.Button("Match results", () => open(false), S.ACCENT, 15, 180, 40);
         reopenButton.Visible = false;
-        reopenButton.AnchorLeft = 1;
-        reopenButton.AnchorRight = 1;
-        reopenButton.OffsetLeft = -196;
-        reopenButton.OffsetRight = -16;
-        reopenButton.OffsetTop = 16;
-        reopenButton.OffsetBottom = 56;
         AddChild(reopenButton);
+
+        Callable.From(updateLayout).CallDeferred();
+    }
+
+    private void updateLayout()
+    {
+        Vector2 size = overlay.Size;
+
+        if (size.X <= 0 || size.Y <= 0)
+            return;
+
+        float scale = S.UiScale(size);
+
+        content.Position = Vector2.Zero;
+        content.Scale = new Vector2(scale, scale);
+        content.Size = size / scale;
+
+        // Pinned to the top right corner at the same scale
+        reopenButton.Scale = new Vector2(scale, scale);
+        float width = Mathf.Max(reopenButton.Size.X, reopenButton.GetCombinedMinimumSize().X);
+        reopenButton.Position = new Vector2(size.X - (width + 16) * scale, 16 * scale);
     }
 
     public override void _Process(double delta)

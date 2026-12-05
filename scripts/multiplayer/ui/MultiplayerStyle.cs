@@ -57,6 +57,13 @@ public static class MultiplayerStyle
         return input;
     }
 
+    /// <summary>
+    /// Multiplayer screens are laid out at this size, then scaled up uniformly to fit the window
+    /// </summary>
+    public static readonly Vector2 REFERENCE_SIZE = new(1280, 720);
+
+    public static float UiScale(Vector2 size) => Mathf.Max(1, Mathf.Min(size.X / REFERENCE_SIZE.X, size.Y / REFERENCE_SIZE.Y));
+
     public static Color RankColor(int rank) =>
         rank switch
         {
