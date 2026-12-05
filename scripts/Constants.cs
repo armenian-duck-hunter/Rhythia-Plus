@@ -24,6 +24,11 @@ public partial class Constants : Node
 
     public static readonly double CURSOR_SIZE = 0.2625;
 
+    /// <summary>
+    /// Score multiplier applied to hits after failing in a multiplayer match
+    /// </summary>
+    public static readonly double MULTIPLAYER_FAIL_MULTIPLIER = 0.5;
+
     public static readonly double GRID_SIZE = 3.0;
 
     public static readonly Vector2 BOUNDS = new((float)(GRID_SIZE / 2 - CURSOR_SIZE / 2), (float)(GRID_SIZE / 2 - CURSOR_SIZE / 2));

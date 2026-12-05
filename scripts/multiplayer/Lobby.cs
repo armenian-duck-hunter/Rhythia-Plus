@@ -1127,6 +1127,7 @@ public partial class Lobby : Node
         Game.StartQueued = false;
         SoundManager.Song.Stop();
         Game.Play(map, speed, startFrom, cam, modifiers, [.. Players.Select(p => p.Name)]);
+        Game.Attempt.Multiplayer = true;
     }
 
     private void sendLocalStats()

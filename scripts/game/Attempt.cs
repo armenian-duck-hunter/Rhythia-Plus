@@ -21,6 +21,11 @@ public partial class Attempt : RefCounted
     public bool CanSkip = false;
     public bool Qualifies = true;
 
+    /// <summary>
+    /// Part of a multiplayer match: failing doesn't end the map, it halves score from then on
+    /// </summary>
+    public bool Multiplayer = false;
+
     public string[] Players = [];
 
     public double Progress { get; set; }

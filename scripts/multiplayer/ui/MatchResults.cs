@@ -263,8 +263,10 @@ public partial class MatchResults : CanvasLayer
             tags.AddChild(S.Pill($"PLAYING  {player.Progress * 100:F0}%", S.YELLOW, 11));
         else if (player.Alive)
             tags.AddChild(S.Pill("PASSED", S.GREEN, 11));
-        else
-            tags.AddChild(S.Pill("FAILED", S.RED, 11));
+
+        // Failed players keep playing at reduced score
+        if (!player.Alive)
+            tags.AddChild(S.Pill($"FAILED  ·  {Constants.MULTIPLAYER_FAIL_MULTIPLIER}x", S.RED, 11));
 
         row.AddChild(stat($"{player.Score:N0}", 170, winner ? 26 : 22, S.BLACK));
         row.AddChild(stat($"{player.Accuracy:F2}%", 110, 18, S.BOLD));

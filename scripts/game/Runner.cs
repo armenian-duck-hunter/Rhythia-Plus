@@ -553,7 +553,8 @@ public partial class Runner : Node3D
             ? Attempt.HitsInfo[noteIndex]
             : (float)(((int)judgmentProgress - Attempt.Map.Notes[noteIndex].Millisecond) / Speed);
         float factor = 1 - Math.Max(0, lateness - 25) / 150f;
-        uint hitScore = (uint)(100 * Attempt.ComboMultiplier * Attempt.ModsMultiplier * factor * ((Speed - 1) / 2.5 + 1));
+        double failMultiplier = Attempt.Multiplayer && !Attempt.Alive ? Constants.MULTIPLAYER_FAIL_MULTIPLIER : 1;
+        uint hitScore = (uint)(100 * Attempt.ComboMultiplier * Attempt.ModsMultiplier * failMultiplier * factor * ((Speed - 1) / 2.5 + 1));
 
         switch (hitResult)
         {
@@ -613,9 +614,15 @@ public partial class Runner : Node3D
             if (!Attempt.IsReplay && Attempt.Health <= 0 && Attempt.Alive)
             {
                 Fail();
+
+                if (Attempt.Multiplayer)
+                {
+                    _ = ToastNotification.Notify($"Failed! Score is now {Constants.MULTIPLAYER_FAIL_MULTIPLIER}x for the rest of the map", 1);
+                }
             }
 
-            if (checkFail(hit, Attempt.Health))
+            // In multiplayer everyone plays to the end, failing only costs score
+            if (checkFail(hit, Attempt.Health) && !Attempt.Multiplayer)
             {
                 QueueStop();
             }

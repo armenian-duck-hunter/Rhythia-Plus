@@ -93,7 +93,8 @@ public partial class MatchLeaderboard : CanvasLayer
 
             row.Style.BgColor = isLocal ? new Color(S.ACCENT, 0.55f) : new Color(0, 0, 0, 0.5f);
             row.Style.BorderColor = isLocal ? S.ACCENT : new Color(1, 1, 1, 0.15f);
-            row.Panel.Modulate = player.Alive ? Colors.White : new Color(1, 0.55f, 0.55f, 0.55f);
+            // Failed players are still in it, just tinted so it's clear they're on reduced score
+            row.Panel.Modulate = player.Alive ? Colors.White : new Color(1, 0.6f, 0.6f, 0.85f);
 
             row.TargetY = top + i * (row_height + row_gap);
 
