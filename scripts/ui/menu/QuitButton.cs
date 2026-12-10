@@ -25,7 +25,7 @@ public partial class QuitButton : Button
             switch (eventKey.Keycode)
             {
                 case Key.Escape:
-                    if (SceneManager.Scene is MainMenu mainMenu && mainMenu.CurrentMenu == mainMenu.HomeMenu)
+                    if (SceneManager.Scene is MainMenu mainMenu && mainMenu.CurrentMenu == mainMenu.HomeMenu && mainMenu.PPPanel?.Shown != true)
                     {
                         popup.Show();
                     }

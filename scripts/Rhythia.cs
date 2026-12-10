@@ -108,6 +108,10 @@ public partial class Rhythia : Node
         RegisterCameraModes();
         RegisterModifiers();
 
+        // After modifiers, the recalculation of old plays checks which are rankable
+        PPDatabase.Initialize();
+        StarRatingCache.Initialize();
+
         GetViewport()
             .Connect(
                 "files_dropped",

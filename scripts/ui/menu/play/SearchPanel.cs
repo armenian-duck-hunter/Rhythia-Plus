@@ -23,6 +23,10 @@ public partial class SearchPanel : Panel
 
     public override void _Input(InputEvent @event)
     {
+        // Don't react underneath the pp panel (scrolling, shortcuts, typing into search)
+        if (MainMenu.OverlayOpen)
+            return;
+
         if (@event is InputEventKey eventKey && eventKey.Pressed && !eventKey.CtrlPressed && !eventKey.AltPressed)
         {
             Control focusOwner = GetViewport().GuiGetFocusOwner();

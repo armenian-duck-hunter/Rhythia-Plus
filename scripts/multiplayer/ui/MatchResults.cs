@@ -73,6 +73,7 @@ public partial class MatchResults : CanvasLayer
         headings.AddChild(heading("ACCURACY", 110));
         headings.AddChild(heading("MAX COMBO", 110));
         headings.AddChild(heading("MISSES", 80));
+        headings.AddChild(heading("PP", 110));
         headings.AddChild(new Control { CustomMinimumSize = new Vector2(8, 0) });
         column.AddChild(headings);
 
@@ -192,7 +193,10 @@ public partial class MatchResults : CanvasLayer
         banner.AddThemeColorOverride("font_color", allDone ? S.GOLD : S.DIM);
 
         // Only rebuild when something visible changed, so the entry animation isn't cut short
-        string key = string.Join(";", players.Select(p => $"{p.Id}|{p.Score}|{p.MaxCombo}|{p.Misses}|{p.Finished}|{p.Alive}|{p.Progress:F2}"));
+        string key = string.Join(
+            ";",
+            players.Select(p => $"{p.Id}|{p.Score}|{p.MaxCombo}|{p.Misses}|{p.Finished}|{p.Alive}|{p.Progress:F2}|{p.PP:F0}")
+        );
 
         if (key == lastRowsKey)
             return;
@@ -249,7 +253,6 @@ public partial class MatchResults : CanvasLayer
         nameColumn.AddChild(nameRow);
 
         var name = S.Label(player.Name, winner ? 22 : 19, S.BOLD);
-        name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         nameRow.AddChild(name);
 
         if (isLocal)
@@ -272,6 +275,12 @@ public partial class MatchResults : CanvasLayer
         row.AddChild(stat($"{player.Accuracy:F2}%", 110, 18, S.BOLD));
         row.AddChild(stat($"{player.MaxCombo}x", 110, 18, S.BOLD));
         row.AddChild(stat($"{player.Misses}", 80, 18, S.BOLD, player.Misses == 0 ? S.GREEN : null));
+
+        // Failed plays don't award pp, show what it would have been
+        var pp = stat(player.Alive ? $"{player.PP:N0}pp" : $"({player.PP:N0}pp)", 110, 20, S.BLACK, player.Alive ? null : S.FAINT);
+        pp.TooltipText = player.Alive ? "" : "Failed, so no pp is awarded";
+        pp.MouseFilter = Control.MouseFilterEnum.Pass;
+        row.AddChild(pp);
         row.AddChild(new Control { CustomMinimumSize = new Vector2(8, 0) });
 
         return card;

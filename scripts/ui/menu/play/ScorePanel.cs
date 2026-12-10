@@ -55,6 +55,9 @@ public partial class ScorePanel : Panel
 
         playerLabel.Text = score.Player;
         accuracyLabel.Text = $"{score.Accuracy:F2}%";
+
+        if (PPDatabase.GetPP(score.AttemptID) is double pp)
+            accuracyLabel.Text += $"  ·  {pp:N0}pp";
         speedLabel.Text = $"{score.Speed:F2}x";
         timeLabel.Text = Util.String.FormatUnixTimePretty(Time.GetUnixTimeFromSystem(), score.Time);
 

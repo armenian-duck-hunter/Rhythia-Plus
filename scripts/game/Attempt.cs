@@ -26,6 +26,31 @@ public partial class Attempt : RefCounted
     /// </summary>
     public bool Multiplayer = false;
 
+    // Performance points
+    /// <summary>
+    /// Star rating at 1x, see <see cref="StarsAtSpeed"/> for this play's speed
+    /// </summary>
+    public double Stars;
+
+    public double StarsAtSpeed => PerformanceCalculator.StarsAtSpeed(Stars, Speed);
+    public double MaxPP;
+    public double PrecisionSum = 0;
+
+    /// <summary>
+    /// pp if the play ended with the notes judged so far
+    /// </summary>
+    public double PP => PerformanceCalculator.Calculate(MaxPP, Map.Notes.Length, Hits, Misses, PrecisionSum, Speed);
+
+    /// <summary>
+    /// Running pp for the in-game counter
+    /// </summary>
+    public double LivePP => PerformanceCalculator.CalculateLive(MaxPP, Map.Notes.Length, Hits, Misses, PrecisionSum, Speed);
+
+    /// <summary>
+    /// Whether this play would award pp if it ended now (passing it still matters)
+    /// </summary>
+    public bool Ranked => !IsReplay && PerformanceCalculator.IsRanked(Alive, Qualifies, StartFrom, Modifiers);
+
     public string[] Players = [];
 
     public double Progress { get; set; }
@@ -92,6 +117,8 @@ public partial class Attempt : RefCounted
         CameraMode = cameraMode;
         Modifiers = mods;
         HasHealthModifier = Modifiers.Any(mod => mod is IHealthModifier);
+        Stars = PerformanceCalculator.StarRating(map);
+        MaxPP = PerformanceCalculator.MaxPP(Stars, map.Notes.Length);
         Objects[typeof(Note)] = [.. map.Notes];
         HitsInfo = IsReplay ? Replays[0].Notes : new float[Map.Notes.Length];
 

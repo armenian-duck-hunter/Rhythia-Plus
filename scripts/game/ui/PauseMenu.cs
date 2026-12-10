@@ -75,7 +75,7 @@ public partial class PauseMenu : Panel
 
             Input.MouseMode =
                 attempt.IsReplay && game.ReplayManager.ViewerVisible ? Input.MouseModeEnum.Visible
-                : attempt.Settings.AbsoluteInput ? Input.MouseModeEnum.ConfinedHidden
+                : attempt.Settings.AbsoluteInput || attempt.Settings.TabletInput ? Input.MouseModeEnum.ConfinedHidden
                 : Input.MouseModeEnum.Captured;
         }
 

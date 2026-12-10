@@ -60,7 +60,7 @@ public partial class Lobby : Node
 
     public const int DEFAULT_PORT = 7777;
     public const int MAX_PLAYERS = 16;
-    private const int protocol_version = 2;
+    private const int protocol_version = 3;
     private const int chunk_size = 64 * 1024;
     private const int chunks_per_frame = 8;
     private const long max_map_bytes = 512L * 1024 * 1024;
@@ -142,6 +142,8 @@ public partial class Lobby : Node
 
         // MapParser is autoloaded after us
         Callable.From(() => MapParser.Instance.MapsImportFinished += _ => Callable.From(onMapsImported).CallDeferred()).CallDeferred();
+
+        PPDatabase.Changed += reportTotalPP;
 
         AddChild(new MatchLeaderboard());
         AddChild(new MatchResults());
@@ -294,10 +296,19 @@ public partial class Lobby : Node
         localName = sanitizeName(name);
         HostAddress = $"port {port}";
         State = NetState.Connected;
-        Players = [new(localName) { Id = 1, HasMap = Map != null }];
+        Players =
+        [
+            new(localName)
+            {
+                Id = 1,
+                HasMap = Map != null,
+                TotalPP = PPDatabase.TotalPP(),
+            },
+        ];
         hostMode = QueueMode.HostOnly;
         queue.Clear();
         last_played.Clear();
+        hostPick = itemFromSelection(1, localName);
         Room = buildRoom();
 
         Logger.Log($"Multiplayer: hosting on port {port}");
@@ -358,6 +369,7 @@ public partial class Lobby : Node
 
         Players = [];
         Room = null;
+        hostPick = null;
         queue.Clear();
         last_played.Clear();
         incoming = null;
@@ -431,6 +443,11 @@ public partial class Lobby : Node
     private static readonly List<QueueItem> queue = [];
     private static readonly Dictionary<long, int> last_played = [];
     private static QueueMode hostMode = QueueMode.HostOnly;
+
+    /// <summary>
+    /// Host only mode: the map the host confirmed. Browsing song select doesn't change it until they press play
+    /// </summary>
+    private static QueueItem hostPick;
     private static int nextItemId = 1;
     private static int playCounter = 0;
 
@@ -498,7 +515,7 @@ public partial class Lobby : Node
     private static RoomInfo buildRoom()
     {
         if (hostMode == QueueMode.HostOnly)
-            return new RoomInfo { Mode = hostMode, Current = itemFromSelection(1, LocalPlayer?.Name ?? localName) };
+            return new RoomInfo { Mode = hostMode, Current = hostPick };
 
         var ordered = orderedQueue();
 
@@ -512,26 +529,17 @@ public partial class Lobby : Node
 
     private static bool sameItem(QueueItem a, QueueItem b) => a?.Id == b?.Id && a?.MapName == b?.MapName;
 
-    private static void queueBroadcast()
-    {
-        if (broadcastQueued)
-            return;
-
-        broadcastQueued = true;
-        Callable.From(broadcastRoom).CallDeferred();
-    }
-
     private static void onRoomSettingChanged()
     {
         // In queue modes everyone browses freely, a pick only counts once it's added to the queue
         if (!InRoom || applyingRemote || Mode != QueueMode.HostOnly)
             return;
 
+        // The host is just browsing, their pick goes out when they confirm it with play (see PlayPressed)
         if (IsHost)
-        {
-            queueBroadcast();
-        }
-        else if (!revertQueued)
+            return;
+
+        if (!revertQueued)
         {
             // Clients can't change room settings, snap back to the host's
             revertQueued = true;
@@ -811,6 +819,7 @@ public partial class Lobby : Node
             self.Accuracy = local.Accuracy;
             self.Progress = local.Progress;
             self.MaxCombo = local.MaxCombo;
+            self.PP = local.PP;
         }
 
         Players = roster;
@@ -819,6 +828,7 @@ public partial class Lobby : Node
         {
             State = NetState.Connected;
             _ = ToastNotification.Notify($"Joined room as {self.Name}");
+            reportTotalPP();
         }
 
         RoomUpdated?.Invoke();
@@ -866,6 +876,47 @@ public partial class Lobby : Node
         broadcastRoster();
     }
 
+    /// <summary>
+    /// Tell the room our total pp, on joining and whenever it changes (e.g. a new best play after a match)
+    /// </summary>
+    private static void reportTotalPP()
+    {
+        if (!InRoom)
+            return;
+
+        double total = PPDatabase.TotalPP();
+
+        if (IsHost)
+        {
+            var local = LocalPlayer;
+
+            if (local != null && local.TotalPP != total)
+            {
+                local.TotalPP = total;
+                broadcastRoster();
+            }
+        }
+        else
+        {
+            Instance.RpcId(1, MethodName.updateTotalPP, total);
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void updateTotalPP(double total)
+    {
+        if (!IsHost)
+            return;
+
+        var player = Players.FirstOrDefault(p => p.Id == Multiplayer.GetRemoteSenderId());
+
+        if (player == null || player.TotalPP == total)
+            return;
+
+        player.TotalPP = Math.Max(0, total);
+        broadcastRoster();
+    }
+
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void setReady(bool ready)
     {
@@ -895,7 +946,7 @@ public partial class Lobby : Node
             // Carry the host's current pick over as the first queued map
             queue.Clear();
 
-            var seed = itemFromSelection(1, LocalPlayer?.Name ?? localName);
+            var seed = hostPick?.Clone();
 
             if (seed != null)
             {
@@ -1016,7 +1067,21 @@ public partial class Lobby : Node
             return;
 
         if (Mode != QueueMode.HostOnly)
+        {
             AddSelectionToQueue();
+        }
+        else if (IsHost)
+        {
+            // Double click or play confirms the host's pick, browsing alone doesn't change the room
+            if (Map == null)
+            {
+                _ = ToastNotification.Notify("Pick a map first", 1);
+                return;
+            }
+
+            hostPick = itemFromSelection(1, LocalPlayer?.Name ?? localName);
+            broadcastRoom();
+        }
 
         OpenLobby();
     }
@@ -1146,7 +1211,8 @@ public partial class Lobby : Node
         bool finished = attempt.Stopped || leftGame;
         double progress = attempt.Map.Length > 0 ? Math.Clamp(attempt.Progress / attempt.Map.Length, 0, 1) : 0;
 
-        string key = $"{attempt.Score}|{attempt.Combo}|{localMaxCombo}|{attempt.Misses}|{attempt.Alive}|{finished}|{progress:F2}";
+        double pp = attempt.PP;
+        string key = $"{attempt.Score}|{attempt.Combo}|{localMaxCombo}|{attempt.Misses}|{attempt.Alive}|{finished}|{progress:F2}|{pp:F1}";
 
         if (key == lastStatsKey)
             return;
@@ -1154,7 +1220,7 @@ public partial class Lobby : Node
         lastStatsKey = key;
 
         var method = finished ? MethodName.reportFinalStats : MethodName.reportStats;
-        Rpc(method, attempt.Score, attempt.Combo, localMaxCombo, attempt.Misses, attempt.Accuracy, progress, attempt.Alive, finished);
+        Rpc(method, attempt.Score, attempt.Combo, localMaxCombo, attempt.Misses, attempt.Accuracy, progress, attempt.Alive, finished, pp);
 
         // Downloads wait until we're done playing, catch up on the next map now
         if (finished)
@@ -1162,18 +1228,48 @@ public partial class Lobby : Node
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = true, TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
-    private void reportStats(uint score, uint combo, uint maxCombo, uint misses, double accuracy, double progress, bool alive, bool finished)
+    private void reportStats(
+        uint score,
+        uint combo,
+        uint maxCombo,
+        uint misses,
+        double accuracy,
+        double progress,
+        bool alive,
+        bool finished,
+        double pp
+    )
     {
-        applyStats(score, combo, maxCombo, misses, accuracy, progress, alive, finished);
+        applyStats(score, combo, maxCombo, misses, accuracy, progress, alive, finished, pp);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = true, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void reportFinalStats(uint score, uint combo, uint maxCombo, uint misses, double accuracy, double progress, bool alive, bool finished)
+    private void reportFinalStats(
+        uint score,
+        uint combo,
+        uint maxCombo,
+        uint misses,
+        double accuracy,
+        double progress,
+        bool alive,
+        bool finished,
+        double pp
+    )
     {
-        applyStats(score, combo, maxCombo, misses, accuracy, progress, alive, finished);
+        applyStats(score, combo, maxCombo, misses, accuracy, progress, alive, finished, pp);
     }
 
-    private void applyStats(uint score, uint combo, uint maxCombo, uint misses, double accuracy, double progress, bool alive, bool finished)
+    private void applyStats(
+        uint score,
+        uint combo,
+        uint maxCombo,
+        uint misses,
+        double accuracy,
+        double progress,
+        bool alive,
+        bool finished,
+        double pp
+    )
     {
         long sender = Multiplayer.GetRemoteSenderId();
 
@@ -1194,6 +1290,7 @@ public partial class Lobby : Node
         player.Progress = progress;
         player.Alive = alive;
         player.Finished = finished;
+        player.PP = pp;
     }
 
     #endregion

@@ -23,6 +23,7 @@ public partial class PlayerInputController : Node
     public event Action OnPauseOrSkipReleased;
     public event Action OnToggleFade;
     public event Action OnTogglePushback;
+    public event Action OnRegrabCursor;
     public event Action<bool> OnLeftMouseButton;
     public bool IsEnabled { get; private set; } = true;
 
@@ -49,6 +50,7 @@ public partial class PlayerInputController : Node
             case InputEventKey { PhysicalKeycode: Key.F }:
             case InputEventKey { PhysicalKeycode: Key.P }:
             case InputEventKey { PhysicalKeycode: Key.Quoteleft }:
+            case InputEventKey { PhysicalKeycode: Key.F4 }:
                 handleKeyboardInput(@event);
                 break;
         }
@@ -115,6 +117,9 @@ public partial class PlayerInputController : Node
                 break;
             case { PhysicalKeycode: Key.P }:
                 OnTogglePushback?.Invoke();
+                break;
+            case { PhysicalKeycode: Key.F4 }:
+                OnRegrabCursor?.Invoke();
                 break;
         }
     }

@@ -19,6 +19,8 @@ public partial class MapList : Panel, ISkinnable
         Alphabetical,
         Difficulty,
         Mappers,
+        LastPlayed,
+        StarRating,
     }
 
     [ExportGroup("Layout")]
@@ -120,6 +122,13 @@ public partial class MapList : Panel, ISkinnable
         scrollBarBackgroundBottom = scrollBarBackground.GetNode<TextureRect>("Bottom");
 
         Sorting.ValueChanged += (_, _) => Sort();
+
+        // Once the background star rating pass finishes, put any newly rated maps in their place
+        StarRatingCache.Updated += mapName =>
+        {
+            if (mapName == null && Sorting.Value == SortType.StarRating && IsInstanceValid(this))
+                Sort();
+        };
         Ascending.ValueChanged += (_, _) => Sort();
 
         MouseExited += () =>
@@ -358,6 +367,10 @@ public partial class MapList : Panel, ISkinnable
 
     public override void _Input(InputEvent @event)
     {
+        // Don't react underneath the pp panel (scrolling, shortcuts, typing into search)
+        if (MainMenu.OverlayOpen)
+            return;
+
         if (@event is InputEventKey eventKey && eventKey.Pressed)
         {
             switch (eventKey.Keycode)
@@ -385,6 +398,10 @@ public partial class MapList : Panel, ISkinnable
 
     public override void _UnhandledInput(InputEvent @event)
     {
+        // Don't react underneath the pp panel (scrolling, shortcuts, typing into search)
+        if (MainMenu.OverlayOpen)
+            return;
+
         if (@event is InputEventMouseButton mouseButton && !mouseButton.CtrlPressed && !mouseButton.AltPressed && !mouseButton.ShiftPressed)
         {
             switch (mouseButton.ButtonIndex)
@@ -478,6 +495,16 @@ public partial class MapList : Panel, ISkinnable
                         return mappers.Order().First();
                     }),
                 ];
+                break;
+
+            case SortType.StarRating:
+                // Maps not worked out yet go last, the list re-sorts once they are
+                orderedMaps = [.. Maps.OrderBy(map => StarRatingCache.Peek(map) ?? double.MaxValue).ThenBy(map => map.PrettyTitle)];
+                break;
+
+            case SortType.LastPlayed:
+                // Most recent first, never played at the bottom
+                orderedMaps = [.. Maps.OrderByDescending(map => map.LastPlayed).ThenBy(map => map.PrettyTitle)];
                 break;
 
             default:

@@ -10,6 +10,13 @@ public partial class MainMenu : BaseScene
     public Panel HomeMenu;
     public Panel PlayMenu;
     public MultiplayerMenu MultiplayerMenu;
+    public PPProfilePanel PPPanel;
+
+    /// <summary>
+    /// A full screen panel (like your pp plays) is covering the menus, so they shouldn't take input
+    /// </summary>
+    public static bool OverlayOpen => SceneManager.Scene is MainMenu menu && menu.PPPanel?.Shown == true;
+    private Button ppButton;
     public Panel TopBar;
     public JukeboxPanel Jukebox;
     public MapList MapList;
@@ -50,6 +57,26 @@ public partial class MainMenu : BaseScene
         multiplayerButton.AddThemeFontSizeOverride("font_size", 18);
         multiplayerButton.Pressed += () => Transition(MultiplayerMenu);
         topBarButtonsContainer.AddChild(multiplayerButton);
+
+        // Total pp in the top right, opens your best plays
+        PPPanel = new PPProfilePanel();
+        AddChild(PPPanel);
+
+        ppButton = new Button
+        {
+            Flat = true,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+            TooltipText = "Your best plays",
+        };
+        ppButton.AddThemeFontSizeOverride("font_size", 18);
+        ppButton.Pressed += PPPanel.Open;
+
+        var linkButtons = TopBar.GetNode("LinkButtons");
+        linkButtons.AddChild(ppButton);
+        linkButtons.MoveChild(ppButton, 0);
+
+        updatePPButton();
+        PPDatabase.Changed += updatePPButton;
 
         Input.MouseMode = SettingsManager.Instance.Settings.UseCursorInMenus ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
 
@@ -101,8 +128,16 @@ public partial class MainMenu : BaseScene
         }
     }
 
+    private void updatePPButton() => ppButton.Text = $"{PPDatabase.TotalPP():N0}pp";
+
     private void goBack()
     {
+        if (PPPanel.Shown)
+        {
+            PPPanel.Back();
+            return;
+        }
+
         // In a room, osu!-style: song select goes back to the lobby, and the lobby asks before leaving
         if (Lobby.InRoom && CurrentMenu == MultiplayerMenu)
         {
@@ -141,6 +176,8 @@ public partial class MainMenu : BaseScene
         }
 
         SoundManager.RefreshMenuMusicPlayback();
+
+        updatePPButton();
 
         // Coming back from a match lands in the lobby, like osu!
         if (Lobby.InRoom)

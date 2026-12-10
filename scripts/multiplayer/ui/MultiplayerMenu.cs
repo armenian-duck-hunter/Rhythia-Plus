@@ -45,6 +45,7 @@ public partial class MultiplayerMenu : Panel
     private Label mapMappers;
     private HBoxContainer mapDetails;
     private Button changeMapButton;
+    private Button removeCurrentButton;
     private HBoxContainer settingsRow;
     private RichTextLabel chatLog;
     private LineEdit chatInput;
@@ -523,9 +524,26 @@ public partial class MultiplayerMenu : Panel
         mapDetails.AddThemeConstantOverride("separation", 6);
         info.AddChild(mapDetails);
 
+        var actions = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkEnd };
+        actions.AddThemeConstantOverride("separation", 6);
+        row.AddChild(actions);
+
+        removeCurrentButton = S.Button(
+            "Remove",
+            () =>
+            {
+                if (Lobby.Room?.Current is QueueItem current)
+                    Lobby.RemoveFromQueue(current.Id);
+            },
+            S.RED.Darkened(0.4f),
+            14,
+            height: 36
+        );
+        removeCurrentButton.TooltipText = "Remove this map from the queue";
+        actions.AddChild(removeCurrentButton);
+
         changeMapButton = S.Button("Change map", openSongSelect, new Color(1, 1, 1, 0.12f), 14, height: 36);
-        changeMapButton.SizeFlagsVertical = SizeFlags.ShrinkEnd;
-        row.AddChild(changeMapButton);
+        actions.AddChild(changeMapButton);
 
         return card;
     }
@@ -713,6 +731,9 @@ public partial class MultiplayerMenu : Panel
         mapCaption.Text = queueMode ? "NOW UP" : "MAP";
         changeMapButton.Visible = queueMode || Lobby.IsHost;
         changeMapButton.Text = queueMode ? "Add map" : "Change map";
+
+        // The host (or whoever queued it) can drop the map that's up next, the next queued one moves up
+        removeCurrentButton.Visible = queueMode && item != null && Lobby.CanRemove(item);
 
         S.Clear(mapDetails);
 
@@ -921,8 +942,12 @@ public partial class MultiplayerMenu : Panel
         var name = S.Label(player.Name, 17, S.MEDIUM);
         name.VerticalAlignment = VerticalAlignment.Center;
         name.SizeFlagsVertical = SizeFlags.Fill;
-        name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         row.AddChild(name);
+
+        var pp = S.Label($"{player.TotalPP:N0}pp", 14, S.BOLD, S.DIM);
+        pp.VerticalAlignment = VerticalAlignment.Center;
+        pp.SizeFlagsVertical = SizeFlags.Fill;
+        row.AddChild(pp);
 
         if (player.Id == 1)
             row.AddChild(S.Pill("HOST", S.ACCENT));

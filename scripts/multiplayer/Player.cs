@@ -14,6 +14,11 @@ public class Player(string name = "Player")
     /// </summary>
     public float Download { get; set; } = -1;
 
+    /// <summary>
+    /// The player's weighted total pp, shown in the lobby
+    /// </summary>
+    public double TotalPP { get; set; } = 0;
+
     // Live match stats
     public bool Playing { get; set; } = false;
     public bool Finished { get; set; } = false;
@@ -24,6 +29,7 @@ public class Player(string name = "Player")
     public uint Misses { get; set; } = 0;
     public double Accuracy { get; set; } = 100;
     public double Progress { get; set; } = 0;
+    public double PP { get; set; } = 0;
 
     public void ResetStats()
     {
@@ -36,6 +42,7 @@ public class Player(string name = "Player")
         Misses = 0;
         Accuracy = 100;
         Progress = 0;
+        PP = 0;
     }
 
     public override string ToString() => $"{Name}";

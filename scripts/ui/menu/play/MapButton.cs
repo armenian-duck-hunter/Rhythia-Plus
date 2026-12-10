@@ -83,6 +83,11 @@ public partial class MapButton : Control, ISkinnable
         };
 
         SkinManager.Instance.Loaded += UpdateSkin;
+
+        // Fill in the star rating once it's been worked out, and follow the selected speed.
+        // Unsubscribed when the button is deleted (see _Notification), the list frees buttons as it scrolls
+        StarRatingCache.Updated += onStarRatingUpdated;
+        Lobby.Instance.SpeedChanged += onSpeedChanged;
     }
 
     public override void _Process(double delta)
@@ -136,7 +141,7 @@ public partial class MapButton : Control, ISkinnable
         Map = map;
         Name = map.Name;
 
-        Title.Text = map.PrettyTitle;
+        updateTitle();
         Favorited.Visible = map.Favorite;
         Cover.Texture = map.Cover;
         Favorited.SelfModulate = Constants.DIFFICULTY_COLORS[Math.Clamp(map.Difficulty, 0, Constants.DIFFICULTY_COLORS.Length - 1)];
@@ -146,6 +151,33 @@ public partial class MapButton : Control, ISkinnable
             Select();
             UpdateOutline(1f, 0f);
         }
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationPredelete)
+        {
+            StarRatingCache.Updated -= onStarRatingUpdated;
+            Lobby.Instance.SpeedChanged -= onSpeedChanged;
+        }
+    }
+
+    private void onSpeedChanged(double _) => updateTitle();
+
+    private void updateTitle()
+    {
+        // A deleted button can still be reached by an event mid-dispatch, and throwing would stop the event there
+        if (Map == null || !IsInstanceValid(this) || !IsInstanceValid(Title))
+            return;
+
+        double? stars = StarRatingCache.Get(Map);
+        Title.Text = stars is double rating ? $"{PerformanceCalculator.StarsAtSpeed(rating, Lobby.Speed):F2}★  {Map.PrettyTitle}" : Map.PrettyTitle;
+    }
+
+    private void onStarRatingUpdated(string mapName)
+    {
+        if (Map != null && (mapName == null || mapName == Map.Name))
+            updateTitle();
     }
 
     public void UpdateOutline(float targetFill, float fill = -1)

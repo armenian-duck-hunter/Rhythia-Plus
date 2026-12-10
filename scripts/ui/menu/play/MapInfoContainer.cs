@@ -120,6 +120,18 @@ public partial class MapInfoContainer : Panel, ISkinnable
     public override void _Ready()
     {
         mainLabelFormat = mainLabel.Text;
+
+        Lobby.Instance.SpeedChanged += _ =>
+        {
+            if (Map != null)
+                updateStarRating();
+        };
+
+        StarRatingCache.Updated += mapName =>
+        {
+            if (Map != null && (mapName == null || mapName == Map.Name))
+                updateStarRating();
+        };
         extraLabelFormat = extraLabel.Text;
         artistLinkFormat = artistLink.Text;
         outlineMaterial = info.GetNode<Panel>("Outline").Material as ShaderMaterial;
@@ -377,6 +389,10 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
     public override void _Input(InputEvent @event)
     {
+        // Don't react underneath the pp panel (scrolling, shortcuts, typing into search)
+        if (MainMenu.OverlayOpen)
+            return;
+
         if (@event is InputEventMouseButton mouseButton && mouseButton.Pressed)
         {
             switch (mouseButton.ButtonIndex)
@@ -390,6 +406,10 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
     public override void _UnhandledInput(InputEvent @event)
     {
+        // Don't react underneath the pp panel (scrolling, shortcuts, typing into search)
+        if (MainMenu.OverlayOpen)
+            return;
+
         if (@event is InputEventMouseButton mouseButton && mouseButton.Pressed)
         {
             switch (mouseButton.ButtonIndex)
@@ -449,6 +469,8 @@ public partial class MapInfoContainer : Panel, ISkinnable
             Util.String.SanitizeBBCode(map.DifficultyName),
             Util.String.SanitizeBBCode(map.PrettyMappers)
         );
+        mainLabelBase = mainLabel.Text;
+        updateStarRating();
 
         extraLabel.Text = string.Format(
             CultureInfo.CurrentCulture,
@@ -481,6 +503,22 @@ public partial class MapInfoContainer : Panel, ISkinnable
     {
         Setup(Map);
         LoadLeaderboard(Map);
+    }
+
+    private string mainLabelBase = "";
+
+    /// <summary>
+    /// Star rating on its own line under the difficulty
+    /// </summary>
+    private void updateStarRating()
+    {
+        if (!IsInstanceValid(this) || !IsInstanceValid(mainLabel))
+            return;
+
+        double? stars = StarRatingCache.Get(Map);
+        mainLabel.Text = stars is double rating
+            ? $"{mainLabelBase}\n[color=#ffd166]{PerformanceCalculator.StarsAtSpeed(rating, Lobby.Speed):F2}★[/color]"
+            : mainLabelBase;
     }
 
     public void LoadLeaderboard(Map map)

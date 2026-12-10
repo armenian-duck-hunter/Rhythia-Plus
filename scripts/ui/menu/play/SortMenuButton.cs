@@ -26,6 +26,19 @@ public partial class SortMenuButton : Button, ISkinnable
 
         previousButton = buttons.GetNode<Button>("Alphabetical");
 
+        // Same look as the other sort options, matched to MapList.SortType by name
+        var lastPlayed = (Button)buttons.GetNode<Button>("Mappers").Duplicate();
+        lastPlayed.Name = "LastPlayed";
+        lastPlayed.Text = "Last Played";
+        lastPlayed.Disabled = false;
+        buttons.AddChild(lastPlayed);
+
+        var starRating = (Button)buttons.GetNode<Button>("Mappers").Duplicate();
+        starRating.Name = "StarRating";
+        starRating.Text = "Star Rating";
+        starRating.Disabled = false;
+        buttons.AddChild(starRating);
+
         foreach (Button button in buttons.GetChildren().Cast<Button>())
         {
             button.Pressed += () => selectSort(button);

@@ -42,6 +42,8 @@ public class QueueItem
     public double StartFrom { get; set; }
     public string CameraMode { get; set; } = "";
     public string[] Mods { get; set; } = [];
+
+    public QueueItem Clone() => (QueueItem)MemberwiseClone();
 }
 
 /// <summary>

@@ -28,6 +28,12 @@ public partial class SettingsProfile
     public SettingsItem<bool> AbsoluteInput { get; private set; }
 
     /// <summary>
+    /// Relative input measured from the pointer's screen position, for drawing tablets
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> TabletInput { get; private set; }
+
+    /// <summary>
     /// Toggles cursor drift
     /// </summary>
     [Order]
@@ -481,6 +487,15 @@ public partial class SettingsProfile
             Id = "AbsoluteInput",
             Title = "Absolute Input",
             Description = "Toggles absolute inputs",
+            Section = SettingsSection.Gameplay,
+        };
+
+        TabletInput = new(false)
+        {
+            Id = "TabletInput",
+            Title = "Tablet Input",
+            Description =
+                "For drawing tablets with absolute input off. Moves the cursor by how far the pen moves on screen instead of using raw device input, which can be jumpy on Linux",
             Section = SettingsSection.Gameplay,
         };
 

@@ -68,6 +68,11 @@ public partial class Map : RefCounted
 
     public int PlayCount { get; set; } = 0;
 
+    /// <summary>
+    /// Unix time the map was last played, 0 if never
+    /// </summary>
+    public double LastPlayed { get; set; } = 0;
+
     private Texture2D cover = DefaultCover;
 
     [Ignore]

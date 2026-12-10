@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 public partial class Game : BaseScene
@@ -29,6 +30,16 @@ public partial class Game : BaseScene
     public static bool StartQueued = false;
     private static double fadeoutToggleValue = -1;
 
+    /// <summary>
+    /// Most of the grid a single relative input event may move the cursor, in grid units
+    /// </summary>
+    private const double max_relative_step = 1.0;
+
+    /// <summary>
+    /// Last pointer position for tablet input, null until the next event after a (re)start or refocus
+    /// </summary>
+    private Vector2? lastPointerPosition = null;
+
     public override void _Ready()
     {
         base._Ready();
@@ -38,6 +49,8 @@ public partial class Game : BaseScene
         ReplayManager ??= GetNode<ReplayManager>("ReplayManager");
         CursorManager ??= GetNode<CursorManager>("CursorManager");
         PlayerInputController ??= GetNode<PlayerInputController>("PlayerInputController");
+
+        Runner.GetNode("HUD").AddChild(new PerformanceDisplay { Name = "Performance" });
 
         if (CursorManager == null)
             Logger.Error("No CursorManager found!");
@@ -51,15 +64,33 @@ public partial class Game : BaseScene
 
             if (Attempt.Settings.AbsoluteInput)
             {
-                // Take mouse position difference between center of the current window size
+                // Take mouse position difference between center of the viewport
                 // This is to make the mouse position the same as relative if it was locked, or confined
-                Vector2 absolutePosition = absolute - (GetViewport().GetWindow().Size / 2);
+                // The event position is in viewport space, so measure the center there too
+                Vector2 absolutePosition = absolute - GetViewport().GetVisibleRect().Size / 2;
 
                 // Multiply by 0.582f to make it 1:1 to absolute scale on nightly
                 CursorManager.UpdateCursor(absolutePosition * 0.582f);
             }
             else
             {
+                if (Attempt.Settings.TabletInput)
+                {
+                    // Measure movement from the pointer's screen position. Raw tablet input through XWayland can
+                    // switch between screen pixels and device units mid-game, the pointer position stays consistent
+                    Vector2? last = lastPointerPosition;
+                    lastPointerPosition = absolute;
+                    relative = last is Vector2 previous ? absolute - previous : Vector2.Zero;
+                }
+
+                // Tablets through XWayland sometimes report one huge bogus jump, at the start of a map or when
+                // the pen comes back into range, which throws the cursor into a corner. No real movement crosses
+                // this much of the grid in a single input event, so drop it
+                double step = relative.Length() * Attempt.Settings.Sensitivity * Attempt.Settings.FoV / 70 / 120;
+
+                if (step > max_relative_step)
+                    return;
+
                 CursorManager.UpdateCursor(relative);
             }
             Attempt.DistanceMM += relative.Length() / Attempt.Settings.Sensitivity / 57.5;
@@ -149,6 +180,7 @@ public partial class Game : BaseScene
 
         PlayerInputController.OnTogglePushback += () => Attempt.Settings.Pushback.Value = !Attempt.Settings.Pushback;
         PlayerInputController.OnRestartPressed += Restart;
+        PlayerInputController.OnRegrabCursor += RegrabCursor;
     }
 
     public override void Load()
@@ -164,7 +196,8 @@ public partial class Game : BaseScene
         var focused = SceneManager.Root.GetViewport().GuiGetFocusOwner();
         focused?.ReleaseFocus();
 
-        Input.MouseMode = Attempt.Settings.AbsoluteInput || Attempt.IsReplay ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
+        Input.MouseMode = gameplayMouseMode();
+        lastPointerPosition = null;
         Input.UseAccumulatedInput = false;
 
         Runner.Attempt = Attempt;
@@ -198,6 +231,15 @@ public partial class Game : BaseScene
             Stats.Instance.Attempts++;
             Attempt.Map.PlayCount++;
             MapManager.Update(Attempt.Map);
+
+            // The attempt plays a fresh copy of the map, so stamp the one in the map list for sorting by last played
+            var listed = MapManager.Maps.FirstOrDefault(map => map.Name == Attempt.Map.Name);
+
+            if (listed != null)
+            {
+                listed.LastPlayed = Time.GetUnixTimeFromSystem();
+                MapManager.Update(listed);
+            }
         }
 
         if (Rhythia.TempMode && !PlaytestOverlay.PlaytestInit)
@@ -206,6 +248,42 @@ public partial class Game : BaseScene
             PlaytestOverlay.Runner = Runner;
             PlaytestOverlay.UpdatePlaytestOverlay(true);
         }
+    }
+
+    private Input.MouseModeEnum gameplayMouseMode() =>
+        Attempt.Settings.AbsoluteInput || Attempt.IsReplay ? Input.MouseModeEnum.Visible
+        // Tablet input reads the pointer's position, so keep it inside the window instead of locking it
+        : Attempt.Settings.TabletInput ? Input.MouseModeEnum.ConfinedHidden
+        : Input.MouseModeEnum.Captured;
+
+    /// <summary>
+    /// Release and re-grab the pointer like a fresh map start, for when it doesn't grab properly (e.g. tablets on Linux)
+    /// </summary>
+    public void RegrabCursor()
+    {
+        if (!Runner.Playing || Attempt.IsReplay || Menu.Shown)
+            return;
+
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+        lastPointerPosition = null;
+
+        // Drop any overshoot past the edge so the cursor responds right away from where it is
+        Attempt.RawCursorPosition = Attempt.CursorPosition;
+
+        GetTree().CreateTimer(0.1).Timeout += () =>
+        {
+            if (Runner.Playing && !Menu.Shown)
+                Input.MouseMode = gameplayMouseMode();
+        };
+
+        _ = ToastNotification.Notify("Cursor regrabbed");
+    }
+
+    public override void _Notification(int what)
+    {
+        // The pen may have moved while we were away, don't count that as one big movement
+        if (what == NotificationApplicationFocusIn)
+            lastPointerPosition = null;
     }
 
     public static void Play(

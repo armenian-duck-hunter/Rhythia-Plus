@@ -353,6 +353,11 @@ public partial class Runner : Node3D
             SoundManager.Song.PitchScale = (float)Speed;
         }
 
+        // The attempt measured its length from whatever song the menu was playing when it was created, which
+        // isn't always this map's (e.g. a multiplayer match starting while browsing). Measure the real audio now
+        double audioLength = Attempt.Map.AudioBuffer != null ? 1000 * (SoundManager.Song.Stream?.GetLength() ?? 0) : 0;
+        Attempt.Length = Math.Max(audioLength, Attempt.Map.Length + 1000);
+
         if (Attempt.IsReplay)
         {
             for (int i = 0; i < Attempt.Replays.Length; i++)
@@ -540,6 +545,8 @@ public partial class Runner : Node3D
             Stats.Instance.ForceUpdate();
         }
 
+        PPDatabase.Record(Attempt, autoplayEnabled);
+
         if (results)
         {
             SceneManager.Load("res://scenes/results.tscn");
@@ -566,6 +573,9 @@ public partial class Runner : Node3D
                 Attempt.ComboMultiplierProgress++;
                 Attempt.LastHitColour = SkinManager.Instance.Skin.NoteColors[noteIndex % SkinManager.Instance.Skin.NoteColors.Length];
                 Attempt.Score += hitScore;
+
+                var hitNote = Attempt.Map.Notes[noteIndex];
+                Attempt.PrecisionSum += PerformanceCalculator.Precision(Attempt.CursorPosition, hitNote.X, hitNote.Y);
 
                 if (!Attempt.IsReplay)
                 {
