@@ -125,6 +125,14 @@ public partial class Runner : Node3D
 
         if (Spectating)
         {
+            // Follow the next player still playing when the one we're watching gives up or finishes. If nobody
+            // is left, there's nothing to watch anymore, so end the run and show the results
+            if (!Lobby.SpectateStillValid())
+            {
+                Stop();
+                return;
+            }
+
             Game.Instance.CursorManager.UpdateAutoplayCursor(Lobby.SpectatedCursor());
         }
         else if (autoplayEnabled)

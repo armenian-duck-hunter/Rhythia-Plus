@@ -60,7 +60,7 @@ public partial class Lobby : Node
 
     public const int DEFAULT_PORT = 7777;
     public const int MAX_PLAYERS = 16;
-    private const int protocol_version = 5;
+    private const int protocol_version = 6;
     private const int chunk_size = 64 * 1024;
     private const int chunks_per_frame = 8;
     private const long max_map_bytes = 512L * 1024 * 1024;
@@ -93,6 +93,11 @@ public partial class Lobby : Node
     private static string requestedMap = null;
     private static long mapSource = 0;
     private static ulong matchStartedAt = 0;
+
+    // Identifies the match in progress. Stats carry it, so late packets from a previous match are ignored
+    // instead of freezing players at stale scores
+    private static long currentMatchId = 0;
+    private static long matchCounter = 0;
     private static double statsTimer = 0;
     private static string lastStatsKey = "";
     private static uint localMaxCombo = 0;
@@ -849,25 +854,31 @@ public partial class Lobby : Node
     {
         var roster = JsonSerializer.Deserialize<List<Player>>(json, json_options) ?? [];
 
-        // Keep our own live stats, they're fresher than the host's copy
-        var local = LocalPlayer;
-        var self = roster.FirstOrDefault(p => p.Id == LocalId);
-
-        if (local != null && self != null && local.Playing)
+        // Live match stats reach us directly from each player and are fresher than the host's copy (the host
+        // only sees the unreliable stats stream and can be a packet or two behind, or worse), so keep whatever
+        // we already have for players still in the roster and only take the lobby-side fields from the host
+        foreach (var incoming in roster)
         {
-            self.Playing = local.Playing;
-            self.Finished = local.Finished;
-            self.Alive = local.Alive;
-            self.Score = local.Score;
-            self.Combo = local.Combo;
-            self.Misses = local.Misses;
-            self.Accuracy = local.Accuracy;
-            self.Progress = local.Progress;
-            self.MaxCombo = local.MaxCombo;
-            self.PP = local.PP;
+            var existing = Players.FirstOrDefault(p => p.Id == incoming.Id);
+
+            if (existing == null)
+                continue;
+
+            incoming.Playing = existing.Playing;
+            incoming.Finished = existing.Finished;
+            incoming.Alive = existing.Alive;
+            incoming.Score = existing.Score;
+            incoming.Combo = existing.Combo;
+            incoming.MaxCombo = existing.MaxCombo;
+            incoming.Misses = existing.Misses;
+            incoming.Accuracy = existing.Accuracy;
+            incoming.Progress = existing.Progress;
+            incoming.PP = existing.PP;
         }
 
         Players = roster;
+
+        var self = roster.FirstOrDefault(p => p.Id == LocalId);
 
         if (State == NetState.Connecting && self != null)
         {
@@ -1189,7 +1200,7 @@ public partial class Lobby : Node
 
         // The host can force start: anyone not ready still plays if they have the map, otherwise they sit it out
 
-        Instance.Rpc(MethodName.startMatch, current.MapName, current.MapHash, current.Speed, current.StartFrom, current.CameraMode, current.Mods);
+        Instance.Rpc(MethodName.startMatch, ++matchCounter, current.MapName, current.MapHash, current.Speed, current.StartFrom, current.CameraMode, current.Mods);
 
         // Played items leave the queue, the next one comes up for after this match
         if (hostMode != QueueMode.HostOnly)
@@ -1201,8 +1212,10 @@ public partial class Lobby : Node
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void startMatch(string mapName, string mapHash, double speed, double startFrom, string cameraMode, string[] mods)
+    private void startMatch(long matchId, string mapName, string mapHash, double speed, double startFrom, string cameraMode, string[] mods)
     {
+        currentMatchId = matchId;
+
         foreach (var player in Players)
         {
             player.ResetStats();
@@ -1260,12 +1273,19 @@ public partial class Lobby : Node
             return;
 
         bool leftGame = SceneManager.Scene is MainMenu && Time.GetTicksMsec() - matchStartedAt > 3000;
-        // Giving up keeps the map running to spectate, but this player's play is over
-        bool finished = attempt.Stopped || leftGame || Game.Instance?.Runner?.Spectating == true;
+
+        // Giving up keeps the map running to spectate, but this player's play is over. Only count it when the
+        // spectating runner belongs to this attempt: during the transition into a new match the old runner is
+        // still flagged Spectating, and reporting that as finished would freeze the player at the new
+        // attempt's zero score for the whole next round
+        var runner = Game.Instance?.Runner;
+        bool spectating = runner != null && runner.Spectating && ReferenceEquals(runner.Attempt, attempt);
+        bool finished = attempt.Stopped || leftGame || spectating;
+
         double progress = attempt.Map.Length > 0 ? Math.Clamp(attempt.Progress / attempt.Map.Length, 0, 1) : 0;
 
         double pp = attempt.PP;
-        string key = $"{attempt.Score}|{attempt.Combo}|{localMaxCombo}|{attempt.Misses}|{attempt.Alive}|{finished}|{progress:F2}|{pp:F1}";
+        string key = $"{currentMatchId}|{attempt.Score}|{attempt.Combo}|{localMaxCombo}|{attempt.Misses}|{attempt.Alive}|{finished}|{progress:F2}|{pp:F1}";
 
         if (key == lastStatsKey)
             return;
@@ -1273,7 +1293,7 @@ public partial class Lobby : Node
         lastStatsKey = key;
 
         var method = finished ? MethodName.reportFinalStats : MethodName.reportStats;
-        Rpc(method, attempt.Score, attempt.Combo, localMaxCombo, attempt.Misses, attempt.Accuracy, progress, attempt.Alive, finished, pp);
+        Rpc(method, currentMatchId, attempt.Score, attempt.Combo, localMaxCombo, attempt.Misses, attempt.Accuracy, progress, attempt.Alive, finished, pp);
 
         // Downloads wait until we're done playing, catch up on the next map now
         if (finished)
@@ -1282,6 +1302,7 @@ public partial class Lobby : Node
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = true, TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
     private void reportStats(
+        long matchId,
         uint score,
         uint combo,
         uint maxCombo,
@@ -1293,11 +1314,12 @@ public partial class Lobby : Node
         double pp
     )
     {
-        applyStats(score, combo, maxCombo, misses, accuracy, progress, alive, finished, pp);
+        applyStats(matchId, score, combo, maxCombo, misses, accuracy, progress, alive, finished, pp);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = true, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void reportFinalStats(
+        long matchId,
         uint score,
         uint combo,
         uint maxCombo,
@@ -1309,10 +1331,11 @@ public partial class Lobby : Node
         double pp
     )
     {
-        applyStats(score, combo, maxCombo, misses, accuracy, progress, alive, finished, pp);
+        applyStats(matchId, score, combo, maxCombo, misses, accuracy, progress, alive, finished, pp);
     }
 
     private void applyStats(
+        long matchId,
         uint score,
         uint combo,
         uint maxCombo,
@@ -1324,6 +1347,11 @@ public partial class Lobby : Node
         double pp
     )
     {
+        // Stats from a previous match can still be in flight when a new one starts; applying them would
+        // freeze the player at their old (often zero) score for the rest of this round
+        if (matchId != currentMatchId)
+            return;
+
         long sender = Multiplayer.GetRemoteSenderId();
 
         if (sender == 0)
@@ -1492,6 +1520,21 @@ public partial class Lobby : Node
             spectateDisplay = spectateDisplay.Lerp(target, (float)(1 - Math.Exp(-25 * dt)));
 
         return spectateDisplay;
+    }
+
+    /// <summary>
+    /// Keeps a spectator following someone: moves to the next player still playing when the one being watched
+    /// gives up or finishes, or reports that nobody is left to watch so the run can end. Checked every frame
+    /// while spectating, not just when the cursor is read
+    /// </summary>
+    public static bool SpectateStillValid()
+    {
+        if (SpectatedPlayer is { Playing: true, Finished: false })
+            return true;
+
+        CycleSpectate();
+
+        return SpectatedPlayer is { Playing: true, Finished: false };
     }
 
     /// <summary>
