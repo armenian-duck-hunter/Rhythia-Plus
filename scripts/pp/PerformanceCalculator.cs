@@ -9,29 +9,41 @@ using Godot;
 /// </summary>
 public static class PerformanceCalculator
 {
-    // Difficulty. Tuned against the map library: fast jumps with sharp angles rate highest, sliders count by how
-    // fast the cursor has to move along them, so slider maps keep their weight but never outrank raw jump maps
+    // Difficulty. Tuned against the map library: cursor speed carries the weight, jumps count their distance only
+    // mildly (so wide slider maps don't outrank fast ones), and sustained note density counts on its own so streams
+    // of small jumps rate high too
     private const double min_gap_ms = 10;
-    private const double strain_decay_per_second = 0.15;
+    private const double strain_decay_per_second = 0.28;
     private const double buildup_ms = 120;
-    private const double jump_distance = 1;
-    private const double angle_bonus = 2;
+    private const double jump_distance = 0.75;
+
+    // Jump distance adds at most jump_distance_mult, ramping in over jump_distance_span cells past a full jump
+    private const double jump_distance_mult = 1.5;
+    private const double jump_distance_span = 2;
+    private const double angle_bonus = 1;
+
+    // Sustained density: streams of 22+ notes per second count double, maps under 18 per second lose up to 30%
+    private const double rate_window_ms = 1000;
+    private const double rate_bonus = 1;
+    private const double rate_bonus_ref = 22;
+    private const double rate_floor = 0.7;
+    private const double rate_floor_ref = 18;
     private const double section_ms = 400;
     private const double section_weight = 0.95;
 
-    // Raw difficulty to stars: Easy's median lands near 1.7, Insane's at 4.85, Illogical's near 8.4, the hardest
-    // Illogicals around 10-13, and anything past 11 is eased so extreme maps don't run away
-    private const double insane_raw = 306.9186;
+    // Raw difficulty to stars: Easy's median lands near 1.7, Insane's at 4.85, Illogical's near 9.8, the hardest
+    // maps around 12-15, and anything past 11 is eased so extreme maps don't run away
+    private const double insane_raw = 265.1;
     private const double insane_stars = 4.85;
-    private const double low_exponent = 0.5399;
-    private const double high_exponent = 1.1275;
+    private const double low_exponent = 0.4723;
+    private const double high_exponent = 0.8487;
     private const double soft_cap = 11;
     private const double soft_cap_scale = 4;
 
     /// <summary>
     /// Bumped when the shared difficulty math changes: both star ratings and pp get recalculated
     /// </summary>
-    public const int DIFFICULTY_VERSION = 3;
+    public const int DIFFICULTY_VERSION = 4;
 
     /// <summary>
     /// Bumped when only the star scale changes: star ratings get recalculated, pp doesn't
@@ -46,19 +58,17 @@ public static class PerformanceCalculator
     // Measured across the map library: at 1.5x the difficulty math gives ~1.4x the stars
     private const double speed_star_exponent = 0.82;
 
-    // pp, from the difficulty of the notes actually hit, on its own curve (independent of the star scale).
-    // Set so a clean pass is worth what it was when pp still came from the star rating
+    // pp, from the difficulty of the notes actually hit, on its own curve (independent of the star scale)
     private const double pp_multiplier = 2.5;
-    private const double pp_reference_raw = 306.9186;
+    private const double pp_reference_raw = 265.1;
     private const double pp_reference_value = 4.85;
-    private const double pp_low_exponent = 0.5399;
-    private const double pp_high_exponent = 1.1275;
+    private const double pp_low_exponent = 0.4723;
+    private const double pp_high_exponent = 0.8487;
 
-    // Past Milky Ways' difficulty the curve flattens, so a theoretical perfect pass of A Fool Moon Night is ~2500pp
-    // and every map in between scales smoothly up to it
-    private const double pp_flatten_raw = 424.6737;
+    // Past the curve's steep region it flattens, so the very hardest maps keep scaling smoothly without running away
+    private const double pp_flatten_raw = 408.0;
     private const double pp_flatten_value = 6.9944;
-    private const double pp_flatten_exponent = 0.3560;
+    private const double pp_flatten_exponent = 0.2679;
 
     // Slider steps are hard to hit every one of, so missing one only counts as part of a miss
     private const double slider_step_distance = 0.5;
@@ -123,6 +133,7 @@ public static class PerformanceCalculator
         double sectionEnd = sorted[0].Millisecond + section_ms;
         List<double> peaks = [];
         Vector2? previousMove = null;
+        int windowStart = 0;
 
         for (int i = 1; i < sorted.Length; i++)
         {
@@ -136,8 +147,8 @@ public static class PerformanceCalculator
             // How fast the cursor has to move, in cells per second. On its own this is what a slider is worth
             double value = distance / dt * 1000;
 
-            // A real jump also counts its distance (partly, so wide but slow jumps don't rate like fast ones), and sharp
-            // direction changes on top (a full reversal triples it)
+            // A real jump also counts its distance (capped, so wide but slow jumps don't outrun fast maps), and sharp
+            // direction changes on top (a full reversal doubles it)
             if (distance >= jump_distance)
             {
                 double angle = 1;
@@ -148,8 +159,18 @@ public static class PerformanceCalculator
                     angle = 1 + angle_bonus * (1 - cos) / 2;
                 }
 
-                value *= Math.Sqrt(distance) * angle;
+                double distanceBonus = 1 + (jump_distance_mult - 1) * Math.Sqrt(Math.Clamp((distance - 1) / jump_distance_span, 0, 1));
+                value *= distanceBonus * angle;
             }
+
+            // Sustained note density counts on its own: fast streams of small jumps rate high even though the cursor
+            // barely moves, while sparse maps count for less
+            while (sorted[windowStart].Millisecond <= note.Millisecond - rate_window_ms)
+                windowStart++;
+
+            double rate = i - windowStart + 1;
+            value *= 1 + rate_bonus * Math.Min(1, rate / rate_bonus_ref);
+            value *= Math.Max(rate_floor, Math.Min(1, rate / rate_floor_ref));
 
             // Notes that weren't hit add nothing (time still passes)
             if (counted != null && !counted[order[i]])
