@@ -36,12 +36,15 @@ public static class PPDatabase
 
     private class Store
     {
-        public int Version { get; set; } = PerformanceCalculator.VERSION;
+        public int Version { get; set; } = currentVersion;
         public bool Migrated { get; set; }
         public List<Play> Plays { get; set; } = [];
     }
 
     private static string path => $"{Constants.USER_FOLDER}/pp.json";
+
+    // Plays need recalculating when either the star rating or the pp formula changes
+    private static int currentVersion => PerformanceCalculator.DIFFICULTY_VERSION * 1000 + PerformanceCalculator.PP_VERSION;
     private static string keyPath => $"{Constants.USER_FOLDER}/pp.key";
 
     private static readonly JsonSerializerOptions json_options = new() { WriteIndented = true };
@@ -67,7 +70,7 @@ public static class PPDatabase
         }
 
         // The difficulty formula changed since these plays were scored, so work them all out again
-        bool outdated = store.Version != PerformanceCalculator.VERSION;
+        bool outdated = store.Version != currentVersion;
 
         if (!store.Migrated || outdated)
         {
@@ -270,7 +273,8 @@ public static class PPDatabase
 
                     foreach (var score in leaderboard.Scores ?? [])
                     {
-                        if (!score.Qualifies || string.IsNullOrEmpty(score.AttemptID) || plays.ContainsKey(score.AttemptID))
+                        // Plays paused in used to be saved as disqualified, the replay decides (see fromReplay)
+                        if (string.IsNullOrEmpty(score.AttemptID) || plays.ContainsKey(score.AttemptID))
                             continue;
 
                         var play = fromReplay(score.AttemptID, map, score.Value, score.Accuracy, score.Time);
@@ -300,7 +304,7 @@ public static class PPDatabase
 
                 store.Plays = [.. plays.Values];
                 store.Migrated = true;
-                store.Version = PerformanceCalculator.VERSION;
+                store.Version = currentVersion;
                 save();
             }
 
@@ -321,7 +325,9 @@ public static class PPDatabase
 
         var replay = ReplayData.Read(replayPath);
 
-        if (replay == null || replay.Status != 0 || replay.StartFrom > 0 || replay.Frames.Length < 2)
+        // Passed (0) or disqualified (1), but not failed (2). Disqualified used to include pausing, which no longer
+        // counts against a play; starting partway through still does and is checked here
+        if (replay == null || replay.Status > 1 || replay.StartFrom > 0 || replay.Frames.Length < 2)
             return null;
 
         if (!replay.Mods.All(name => Rhythia.Modifiers.FirstOrDefault(mod => mod.Name == name)?.Rankable ?? name == "Spin"))
@@ -334,8 +340,11 @@ public static class PPDatabase
 
         uint hits = 0;
         uint misses = 0;
+        double weightedMisses = 0;
         double precisionSum = 0;
         int frame = 0;
+        float[] missWeights = PerformanceCalculator.MissWeights(notes);
+        bool[] hit = new bool[notes.Length];
 
         for (int i = 0; i < notes.Length; i++)
         {
@@ -344,6 +353,7 @@ public static class PPDatabase
             if (lateness < 0)
             {
                 misses++;
+                weightedMisses += missWeights[i];
                 continue;
             }
 
@@ -360,10 +370,12 @@ public static class PPDatabase
 
             precisionSum += PerformanceCalculator.Precision(cursor, notes[i].X, notes[i].Y);
             hits++;
+            hit[i] = true;
         }
 
+        // Stars for display come from the whole map, pp only from the notes that were hit
         double stars = PerformanceCalculator.StarRating(notes);
-        double maxPP = PerformanceCalculator.MaxPP(stars, notes.Length);
+        var (fullRaw, fullMass) = PerformanceCalculator.Analyze(notes);
 
         return new Play
         {
@@ -373,7 +385,17 @@ public static class PPDatabase
             DifficultyName = map.DifficultyName,
             Difficulty = map.Difficulty,
             Stars = stars,
-            PP = PerformanceCalculator.Calculate(maxPP, notes.Length, hits, misses, precisionSum, replay.Speed),
+            PP = PerformanceCalculator.CalculateCleared(
+                notes,
+                hit,
+                fullRaw,
+                fullMass,
+                notes.Length,
+                hits,
+                weightedMisses,
+                precisionSum,
+                replay.Speed
+            ),
             Score = score,
             Accuracy = accuracy,
             Precision = hits > 0 ? precisionSum / hits : 0,

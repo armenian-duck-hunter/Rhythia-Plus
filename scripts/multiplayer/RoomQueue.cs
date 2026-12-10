@@ -38,6 +38,11 @@ public class QueueItem
     public int Difficulty { get; set; }
     public int Length { get; set; }
 
+    /// <summary>
+    /// Star rating at 1x, worked out by whoever picked the map so players still downloading it can see it too
+    /// </summary>
+    public double Stars { get; set; }
+
     public double Speed { get; set; } = 1;
     public double StartFrom { get; set; }
     public string CameraMode { get; set; } = "";

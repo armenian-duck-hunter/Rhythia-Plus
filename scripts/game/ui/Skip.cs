@@ -22,6 +22,13 @@ public partial class Skip : UIComponent
 
     public override void Process(double delta, Attempt attempt)
     {
+        // Multiplayer skips by vote, show how many have voted
+        if (attempt.Multiplayer && Lobby.InRoom && attempt.CanSkip)
+        {
+            int target = Runner.ObjectIndicesStart[typeof(Note)];
+            label.Text = Lobby.SkipVoteText(target, target >= attempt.Map.Notes.Length);
+        }
+
         if (tween != null && !attempt.CanSkip)
         {
             tween.Kill();

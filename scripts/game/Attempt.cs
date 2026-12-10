@@ -33,18 +33,55 @@ public partial class Attempt : RefCounted
     public double Stars;
 
     public double StarsAtSpeed => PerformanceCalculator.StarsAtSpeed(Stars, Speed);
-    public double MaxPP;
     public double PrecisionSum = 0;
 
     /// <summary>
-    /// pp if the play ended with the notes judged so far
+    /// Which notes were hit (indexed like Map.Notes). pp only counts the difficulty of these
     /// </summary>
-    public double PP => PerformanceCalculator.Calculate(MaxPP, Map.Notes.Length, Hits, Misses, PrecisionSum, Speed);
+    public bool[] HitNotes = [];
+    private int[] noteOrder = [];
+
+    // The whole map's difficulty, pp scales by how much of it has been cleared
+    private double fullRaw = 0;
+    private double fullMass = 0;
 
     /// <summary>
-    /// Running pp for the in-game counter
+    /// Misses weighted by how hard each note is to hit (slider steps count for less), for pp
     /// </summary>
-    public double LivePP => PerformanceCalculator.CalculateLive(MaxPP, Map.Notes.Length, Hits, Misses, PrecisionSum, Speed);
+    public double WeightedMisses = 0;
+    public float[] MissWeights = [];
+
+    /// <summary>
+    /// pp for the notes judged so far: the difficulty of what was hit, then precision and misses. Grows through the
+    /// play (the live counter) and is the final pp once every note is judged. See <see cref="UpdatePerformance"/>
+    /// </summary>
+    public double PP { get; private set; } = 0;
+
+    public double LivePP => PP;
+
+    public void UpdatePerformance()
+    {
+        uint judged = Hits + Misses;
+
+        if (judged == 0 || Hits == 0)
+        {
+            PP = 0;
+            return;
+        }
+
+        PP = PerformanceCalculator.CalculateCleared(
+            Map.Notes,
+            HitNotes,
+            fullRaw,
+            fullMass,
+            (int)judged,
+            Hits,
+            WeightedMisses,
+            PrecisionSum,
+            Speed,
+            noteOrder
+        );
+    }
 
     /// <summary>
     /// Whether this play would award pp if it ended now (passing it still matters)
@@ -118,7 +155,10 @@ public partial class Attempt : RefCounted
         Modifiers = mods;
         HasHealthModifier = Modifiers.Any(mod => mod is IHealthModifier);
         Stars = PerformanceCalculator.StarRating(map);
-        MaxPP = PerformanceCalculator.MaxPP(Stars, map.Notes.Length);
+        HitNotes = new bool[map.Notes.Length];
+        noteOrder = PerformanceCalculator.TimeOrder(map.Notes);
+        (fullRaw, fullMass) = PerformanceCalculator.Analyze(map.Notes, null, noteOrder);
+        MissWeights = PerformanceCalculator.MissWeights(map.Notes);
         Objects[typeof(Note)] = [.. map.Notes];
         HitsInfo = IsReplay ? Replays[0].Notes : new float[Map.Notes.Length];
 

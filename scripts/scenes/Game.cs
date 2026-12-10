@@ -50,7 +50,12 @@ public partial class Game : BaseScene
         CursorManager ??= GetNode<CursorManager>("CursorManager");
         PlayerInputController ??= GetNode<PlayerInputController>("PlayerInputController");
 
-        Runner.GetNode("HUD").AddChild(new PerformanceDisplay { Name = "Performance" });
+        var hud = Runner.GetNode("HUD");
+        hud.AddChild(new PerformanceDisplay { Name = "Performance" });
+        hud.AddChild(new MatchLeaderboard { Name = "MatchLeaderboard" });
+        hud.AddChild(new MatchCountdown { Name = "MatchCountdown" });
+        hud.AddChild(new FailTint { Name = "FailTint" });
+        AddChild(new SpectatorOverlay());
 
         if (CursorManager == null)
             Logger.Error("No CursorManager found!");
@@ -60,6 +65,10 @@ public partial class Game : BaseScene
         PlayerInputController.OnMouseMove += (relative, absolute) =>
         {
             if (!Runner.Playing || Attempt.IsReplay || Attempt.Modifiers.Exists(mod => mod is AutoplayModifier))
+                return;
+
+            // In multiplayer the map runs on behind the pause menu, and spectators follow someone else's cursor
+            if (Runner.Spectating || (Attempt.Multiplayer && Menu.Shown))
                 return;
 
             if (Attempt.Settings.AbsoluteInput)
@@ -98,13 +107,9 @@ public partial class Game : BaseScene
 
         PlayerInputController.OnLeftMouseButton += isPressed => { };
 
+        // Pausing doesn't disqualify a play
         PlayerInputController.OnTogglePaused += () =>
         {
-            if (Runner.ObjectIndicesStart[typeof(Note)] > 0 && Attempt.Progress < Attempt.Map.Notes[^1].Millisecond)
-            {
-                Attempt.Qualifies = false;
-            }
-
             if (SettingsManager.Shown)
             {
                 SettingsMenu.Instance.HideMenu();
@@ -145,8 +150,15 @@ public partial class Game : BaseScene
             }
             else
             {
-                if (Lobby.Players.Count > 1)
+                // Multiplayer votes instead, everyone still playing has to agree so the map stays in sync
+                if (Attempt.Multiplayer && Lobby.InRoom)
+                {
+                    if (Attempt.CanSkip && !Runner.Spectating)
+                        Lobby.VoteSkip(Runner.ObjectIndicesStart[typeof(Note)]);
+
                     return;
+                }
+
                 Runner.Skip();
 
                 // Space To Pause
@@ -225,6 +237,13 @@ public partial class Game : BaseScene
 
         Runner.Play();
         StartQueued = false;
+
+        // Waits at the start until every player has loaded, then counts down together
+        if (Attempt.Multiplayer)
+            Lobby.MatchLoaded();
+
+        // The same countdown in single player, if it's turned on
+        Runner.CountdownEndsAt = !Attempt.Multiplayer && !Attempt.IsReplay && Attempt.Settings.Countdown ? Time.GetTicksMsec() + 3000 : 0;
 
         if (!Attempt.IsReplay)
         {

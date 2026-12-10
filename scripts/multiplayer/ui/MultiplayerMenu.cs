@@ -41,6 +41,7 @@ public partial class MultiplayerMenu : Panel
     private Label mapCaption;
     private VBoxContainer playerRows;
     private TextureRect mapCover;
+    private TextureRect mapCoverFrame;
     private Label mapTitle;
     private Label mapMappers;
     private HBoxContainer mapDetails;
@@ -494,14 +495,25 @@ public partial class MultiplayerMenu : Panel
         row.AddThemeConstantOverride("separation", 16);
         card.AddChild(row);
 
-        mapCover = new TextureRect
+        // Same as song select: the skin's cover frame tinted to the difficulty, the cover inset inside it (the
+        // placeholder logo when a map has no cover art)
+        mapCoverFrame = new TextureRect
         {
             CustomMinimumSize = new Vector2(112, 112),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.Scale,
+            Texture = SkinManager.Instance.Skin.MapInfoCoverBackgroundImage,
+        };
+        row.AddChild(mapCoverFrame);
+
+        mapCover = new TextureRect
+        {
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
             ClipContents = true,
         };
-        row.AddChild(mapCover);
+        mapCover.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect, LayoutPresetMode.Minsize, 4);
+        mapCoverFrame.AddChild(mapCover);
 
         var info = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center };
         info.AddThemeConstantOverride("separation", 4);
@@ -708,7 +720,8 @@ public partial class MultiplayerMenu : Panel
         info.AddChild(title);
 
         string mods = item.Mods.Length > 0 ? $"  ·  {string.Join(", ", item.Mods)}" : "";
-        var details = S.Label($"picked by {item.OwnerName}  ·  {item.Speed:0.00}x{mods}", 12, S.REGULAR, S.DIM);
+        string stars = item.Stars > 0 ? $"{PerformanceCalculator.StarsAtSpeed(item.Stars, item.Speed):F2}★  ·  " : "";
+        var details = S.Label($"{stars}picked by {item.OwnerName}  ·  {item.Speed:0.00}x{mods}", 12, S.REGULAR, S.DIM);
         details.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         details.ClipText = true;
         info.AddChild(details);
@@ -740,6 +753,7 @@ public partial class MultiplayerMenu : Panel
         if (item == null)
         {
             mapCover.Texture = Map.DefaultCover;
+            mapCoverFrame.SelfModulate = S.DIM;
 
             if (queueMode)
             {
@@ -756,12 +770,17 @@ public partial class MultiplayerMenu : Panel
         }
 
         mapCover.Texture = Lobby.FindMap(item)?.Cover ?? Map.DefaultCover;
+        mapCoverFrame.SelfModulate = Constants.DIFFICULTY_COLORS[System.Math.Clamp(item.Difficulty, 0, Constants.DIFFICULTY_COLORS.Length - 1)];
         mapTitle.Text = item.Title;
         mapMappers.Text = queueMode ? $"mapped by {item.Mappers}  ·  picked by {item.OwnerName}" : $"mapped by {item.Mappers}";
 
         var diffColor = Constants.DIFFICULTY_COLORS[System.Math.Clamp(item.Difficulty, 0, Constants.DIFFICULTY_COLORS.Length - 1)];
         mapDetails.AddChild(S.Pill(item.DifficultyName.ToUpperInvariant(), diffColor));
         mapDetails.AddChild(S.Pill(Util.String.FormatTime(item.Length / 1000.0 / item.Speed), S.DIM));
+
+        // At the speed it was picked with, same as song select
+        if (item.Stars > 0)
+            mapDetails.AddChild(S.Pill($"{PerformanceCalculator.StarsAtSpeed(item.Stars, item.Speed):F2}★", S.YELLOW));
     }
 
     private void refreshSettings(QueueItem item)
@@ -837,8 +856,9 @@ public partial class MultiplayerMenu : Panel
             }
             else if (ready < others)
             {
-                setAction($"Waiting ({ready}/{others} ready)", S.ACCENT, true);
-                footerStatus.Text = $"Waiting for {string.Join(", ", Lobby.WaitingFor.Select(p => p.Name))}";
+                // The host can start anyway, players without the map sit the match out
+                setAction($"Force start ({ready}/{others} ready)", S.ACCENT.Darkened(0.25f), false);
+                footerStatus.Text = $"Not ready: {string.Join(", ", Lobby.WaitingFor.Select(p => p.Name))}";
             }
             else
             {

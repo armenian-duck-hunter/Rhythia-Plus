@@ -21,23 +21,49 @@ public static class PerformanceCalculator
 
     // Raw difficulty to stars: Easy's median lands near 1.7, Insane's at 4.85, Illogical's near 8.4, the hardest
     // Illogicals around 10-13, and anything past 11 is eased so extreme maps don't run away
-    private const double insane_raw = 471.0199;
+    private const double insane_raw = 306.9186;
     private const double insane_stars = 4.85;
-    private const double low_exponent = 0.5116;
-    private const double high_exponent = 1.1248;
+    private const double low_exponent = 0.5399;
+    private const double high_exponent = 1.1275;
     private const double soft_cap = 11;
     private const double soft_cap_scale = 4;
 
     /// <summary>
-    /// Bumped whenever the difficulty formula changes, so saved ratings and pp get recalculated
+    /// Bumped when the shared difficulty math changes: both star ratings and pp get recalculated
     /// </summary>
-    public const int VERSION = 2;
+    public const int DIFFICULTY_VERSION = 3;
+
+    /// <summary>
+    /// Bumped when only the star scale changes: star ratings get recalculated, pp doesn't
+    /// </summary>
+    public const int STAR_VERSION = 1;
+
+    /// <summary>
+    /// Bumped when only the pp formula changes: plays get recalculated, star ratings don't
+    /// </summary>
+    public const int PP_VERSION = 7;
 
     // Measured across the map library: at 1.5x the difficulty math gives ~1.4x the stars
     private const double speed_star_exponent = 0.82;
 
-    // pp
+    // pp, from the difficulty of the notes actually hit, on its own curve (independent of the star scale).
+    // Set so a clean pass is worth what it was when pp still came from the star rating
     private const double pp_multiplier = 2.5;
+    private const double pp_reference_raw = 306.9186;
+    private const double pp_reference_value = 4.85;
+    private const double pp_low_exponent = 0.5399;
+    private const double pp_high_exponent = 1.1275;
+
+    // Past Milky Ways' difficulty the curve flattens, so a theoretical perfect pass of A Fool Moon Night is ~2500pp
+    // and every map in between scales smoothly up to it
+    private const double pp_flatten_raw = 424.6737;
+    private const double pp_flatten_value = 6.9944;
+    private const double pp_flatten_exponent = 0.3560;
+
+    // Slider steps are hard to hit every one of, so missing one only counts as part of a miss
+    private const double slider_step_distance = 0.5;
+    private const double slider_step_ms = 80;
+    private const double slider_miss_weight = 0.25;
     private const double perfect_radius = 0.1;
     private const double min_precision_value = 0.6;
     private const double miss_penalty = 0.98;
@@ -60,7 +86,7 @@ public static class PerformanceCalculator
                 return cached;
         }
 
-        double stars = StarRating(map.Notes);
+        double stars = Stars(Difficulty(map.Notes));
 
         lock (star_cache)
             star_cache[key] = stars;
@@ -68,12 +94,29 @@ public static class PerformanceCalculator
         return stars;
     }
 
-    public static double StarRating(IReadOnlyList<Note> notes)
+    public static double StarRating(IReadOnlyList<Note> notes) => Stars(Difficulty(notes));
+
+    /// <summary>
+    /// Raw difficulty shared by star ratings and pp. With <paramref name="counted"/> (indexed like
+    /// <paramref name="notes"/>), only those notes add difficulty: pp passes the notes that were hit, so missing the
+    /// hard parts of a map takes their difficulty out of the play
+    /// </summary>
+    public static double Difficulty(IReadOnlyList<Note> notes, IReadOnlyList<bool> counted = null, int[] order = null) =>
+        Analyze(notes, counted, order).Raw;
+
+    /// <summary>
+    /// Raw difficulty (the hardest stretches, see <see cref="Difficulty"/>) and the map's total difficulty "mass": every
+    /// stretch counted equally. pp uses the share of mass cleared so it builds across the whole map instead of coming
+    /// almost entirely from its hardest few seconds
+    /// </summary>
+    public static (double Raw, double Mass) Analyze(IReadOnlyList<Note> notes, IReadOnlyList<bool> counted = null, int[] order = null)
     {
         if (notes.Count < 2)
-            return 0;
+            return (0, 0);
 
-        var sorted = notes.OrderBy(note => note.Millisecond).ToArray();
+        // Callers recalculating repeatedly (live pp) pass the time order in, so the map isn't re-sorted every note
+        order ??= TimeOrder(notes);
+        var sorted = order.Select(i => notes[i]).ToArray();
 
         double strain = 0;
         double peak = 0;
@@ -93,7 +136,8 @@ public static class PerformanceCalculator
             // How fast the cursor has to move, in cells per second. On its own this is what a slider is worth
             double value = distance / dt * 1000;
 
-            // A real jump also counts its distance, and sharp direction changes on top (a full reversal triples it)
+            // A real jump also counts its distance (partly, so wide but slow jumps don't rate like fast ones), and sharp
+            // direction changes on top (a full reversal triples it)
             if (distance >= jump_distance)
             {
                 double angle = 1;
@@ -104,8 +148,12 @@ public static class PerformanceCalculator
                     angle = 1 + angle_bonus * (1 - cos) / 2;
                 }
 
-                value *= distance * angle;
+                value *= Math.Sqrt(distance) * angle;
             }
+
+            // Notes that weren't hit add nothing (time still passes)
+            if (counted != null && !counted[order[i]])
+                value = 0;
 
             // Build up over time rather than per note, so dense slider steps don't pile up like jumps
             strain = strain * Math.Pow(strain_decay_per_second, dt / 1000) + value * Math.Min(1, dt / buildup_ms);
@@ -128,10 +176,15 @@ public static class PerformanceCalculator
         // The hardest stretches matter most, with sustained difficulty still counting
         double raw = peaks.OrderByDescending(value => value).Select((value, k) => value * Math.Pow(section_weight, k)).Sum() * (1 - section_weight);
 
-        return toStars(raw);
+        return (raw, peaks.Sum());
     }
 
-    private static double toStars(double raw)
+    public static int[] TimeOrder(IReadOnlyList<Note> notes) => [.. Enumerable.Range(0, notes.Count).OrderBy(i => notes[i].Millisecond)];
+
+    /// <summary>
+    /// Star rating (display only) from raw difficulty
+    /// </summary>
+    public static double Stars(double raw)
     {
         if (raw <= 0)
             return 0;
@@ -150,16 +203,52 @@ public static class PerformanceCalculator
     public static double StarsAtSpeed(double stars, double speed) => stars * Math.Pow(Math.Max(speed, 0.01), speed_star_exponent);
 
     /// <summary>
-    /// pp for a perfect play: every note hit dead center, at 1x
+    /// pp for hitting notes worth this much difficulty dead center, at 1x. Its own curve, so retuning the star scale
+    /// doesn't move pp
     /// </summary>
-    public static double MaxPP(double stars, int noteCount)
+    public static double MaxPP(double raw, int noteCount)
     {
+        if (raw <= 0)
+            return 0;
+
+        double value =
+            raw > pp_flatten_raw
+                ? pp_flatten_value * Math.Pow(raw / pp_flatten_raw, pp_flatten_exponent)
+                : pp_reference_value * Math.Pow(raw / pp_reference_raw, raw < pp_reference_raw ? pp_low_exponent : pp_high_exponent);
+
         double length = 0.95 + 0.4 * Math.Min(1, noteCount / 2000.0);
 
         if (noteCount > 2000)
             length += Math.Log10(noteCount / 2000.0) * 0.5;
 
-        return pp_multiplier * Math.Pow(stars, 3) * length;
+        return pp_multiplier * Math.Pow(value, 3) * length;
+    }
+
+    /// <summary>
+    /// How much missing each note costs: a slider step a fraction of a miss, anything else a full miss.
+    /// Indexed the same as <paramref name="notes"/>
+    /// </summary>
+    public static float[] MissWeights(IReadOnlyList<Note> notes)
+    {
+        float[] weights = new float[notes.Count];
+        int[] order = Enumerable.Range(0, notes.Count).OrderBy(i => notes[i].Millisecond).ToArray();
+
+        for (int k = 0; k < order.Length; k++)
+        {
+            weights[order[k]] = 1;
+
+            if (k == 0)
+                continue;
+
+            var note = notes[order[k]];
+            var previous = notes[order[k - 1]];
+            double distance = new Vector2(note.X - previous.X, note.Y - previous.Y).Length();
+
+            if (distance < slider_step_distance && note.Millisecond - previous.Millisecond < slider_step_ms)
+                weights[order[k]] = (float)slider_miss_weight;
+        }
+
+        return weights;
     }
 
     /// <summary>
@@ -173,41 +262,66 @@ public static class PerformanceCalculator
         return Math.Clamp(1 - Math.Max(0, distance - perfect_radius) / (HIT_RADIUS - perfect_radius), 0, 1);
     }
 
+    // How much of a map counts as cleared: mostly by its difficulty, partly by note count so easy intros still
+    // tick up a little
+    private const double coverage_note_share = 0.25;
+
+    // Softened ratio of the difficulty hit to the map's: skipping the hard sections still costs a lot
+    private const double hit_difficulty_exponent = 0.3;
+
     /// <summary>
-    /// pp for a play. Where misses happen doesn't matter, only how many
+    /// pp for the notes hit: the map's clean pass pp, scaled by how much of the map was cleared (so holding combo
+    /// through a hard early section doesn't earn most of it) and by how much of its difficulty was hit (so skipping
+    /// the hard sections earns little), then precision and misses. A clean pass is worth the full amount
     /// </summary>
-    public static double Calculate(double maxPP, int noteCount, uint hits, uint misses, double precisionSum, double speed)
+    public static double CalculateCleared(
+        IReadOnlyList<Note> notes,
+        IReadOnlyList<bool> hit,
+        double fullRaw,
+        double fullMass,
+        int judged,
+        uint hits,
+        double weightedMisses,
+        double precisionSum,
+        double speed,
+        int[] order = null
+    )
+    {
+        if (fullMass <= 0 || notes.Count == 0)
+            return 0;
+
+        var (raw, mass) = Analyze(notes, hit, order);
+
+        double fullPP = MaxPP(fullRaw, notes.Count);
+
+        if (fullPP <= 0)
+            return 0;
+
+        double coverage =
+            (1 - coverage_note_share) * Math.Clamp(mass / fullMass, 0, 1) + coverage_note_share * Math.Clamp((double)hits / notes.Count, 0, 1);
+        double hitDifficulty = Math.Pow(Math.Clamp(MaxPP(raw, notes.Count) / fullPP, 0, 1), hit_difficulty_exponent);
+
+        return Calculate(fullPP, judged, hits, weightedMisses, precisionSum, speed) * coverage * hitDifficulty;
+    }
+
+    /// <summary>
+    /// pp for a play. Where misses happen doesn't matter, only how many, weighted by <see cref="MissWeights"/>
+    /// </summary>
+    public static double Calculate(double maxPP, int noteCount, uint hits, double misses, double precisionSum, double speed)
     {
         if (noteCount <= 0 || hits == 0)
             return 0;
 
         double precision = precisionSum / hits;
         double precisionValue = min_precision_value + (1 - min_precision_value) * precision * precision;
-        double hitRatio = Math.Clamp((double)hits / noteCount, 0, 1);
+        double hitRatio = Math.Clamp(1 - misses / noteCount, 0, 1);
         double missValue = Math.Pow(hitRatio, hit_ratio_exponent) * Math.Pow(miss_penalty, misses);
 
         return maxPP * speed * precisionValue * missValue;
     }
 
     /// <summary>
-    /// Running pp during a play: the final pp at the current precision and misses, scaled by how far through it is
-    /// </summary>
-    public static double CalculateLive(double maxPP, int noteCount, uint hits, uint misses, double precisionSum, double speed)
-    {
-        uint judged = hits + misses;
-
-        if (judged == 0 || noteCount <= 0)
-            return 0;
-
-        // Treat notes still to come like the ones so far
-        double scale = (double)noteCount / judged;
-        double final = Calculate(maxPP, noteCount, (uint)Math.Round(hits * scale), (uint)Math.Round(misses * scale), precisionSum * scale, speed);
-
-        return final * judged / noteCount;
-    }
-
-    /// <summary>
-    /// Whether a play can award pp: passed, started from the beginning, not paused, and only rankable modifiers
+    /// Whether a play can award pp: passed, started from the beginning, and only rankable modifiers
     /// </summary>
     public static bool IsRanked(bool passed, bool qualifies, double startFrom, IEnumerable<Modifier> modifiers) =>
         passed && qualifies && startFrom <= 0 && modifiers.All(mod => mod.Rankable);

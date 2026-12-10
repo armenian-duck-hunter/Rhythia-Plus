@@ -5,15 +5,24 @@ using Godot;
 using S = MultiplayerStyle;
 
 /// <summary>
-/// osu!-style live leaderboard on the left side of the screen during a multiplayer match
+/// osu!-style live leaderboard during a multiplayer match, floating in the playfield beside the left side panel
+/// with the same depth and tilt
 /// </summary>
-public partial class MatchLeaderboard : CanvasLayer
+public partial class MatchLeaderboard : UIComponent
 {
     private const int max_rows = 10;
-    private const float row_width = 230;
-    private const float row_height = 46;
-    private const float row_gap = 4;
 
+    // Drawn into a 2D viewport shown on a quad the same size as the left panel (4 x 10 units)
+    private static readonly Vector2 quad_size = new(4, 10);
+    private static readonly Vector2I viewport_size = new(320, 800);
+    private const float panel_gap = 0.3f;
+
+    private const float row_width = 296;
+    private const float row_height = 62;
+    private const float row_gap = 6;
+
+    private SubViewport viewport;
+    private MeshInstance3D quad;
     private Control root;
     private readonly Dictionary<long, Row> rows = [];
 
@@ -25,32 +34,22 @@ public partial class MatchLeaderboard : CanvasLayer
         public Label Score;
         public Label Combo;
         public StyleBoxFlat Style;
-        public float TargetY;
         public bool Placed;
     }
 
-    public override void _Ready()
+    public override void Init()
     {
-        Layer = 20;
+        if (quad == null)
+            build();
 
-        root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
-        root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.LeftWide);
-        AddChild(root);
+        clear();
+        quad.Visible = Lobby.InRoom && Runner.Attempt.Multiplayer && !Runner.Attempt.Settings.SuperSimpleHUD;
     }
 
-    public override void _Process(double delta)
+    public override void Process(double delta, Attempt attempt)
     {
-        bool show = Lobby.InRoom && SceneManager.Scene is Game && Lobby.Players.Count(p => p.Playing) > 0;
-
-        root.Visible = show;
-
-        if (!show)
-        {
-            if (rows.Count > 0)
-                clear();
-
+        if (!quad.Visible)
             return;
-        }
 
         var ranked = Lobby.Players.Where(p => p.Playing).OrderByDescending(p => p.Score).ToList();
         long localId = Lobby.LocalId;
@@ -69,7 +68,7 @@ public partial class MatchLeaderboard : CanvasLayer
         }
 
         float height = shown.Count * (row_height + row_gap) - row_gap;
-        float top = (root.GetViewportRect().Size.Y - height) / 2;
+        float top = (viewport_size.Y - height) / 2;
         float smoothing = 1 - (float)Math.Exp(-14 * delta);
 
         for (int i = 0; i < shown.Count; i++)
@@ -96,15 +95,50 @@ public partial class MatchLeaderboard : CanvasLayer
             // Failed players are still in it, just tinted so it's clear they're on reduced score
             row.Panel.Modulate = player.Alive ? Colors.White : new Color(1, 0.6f, 0.6f, 0.85f);
 
-            row.TargetY = top + i * (row_height + row_gap);
-
-            // Slide into place, new rows appear at their spot
-            float x = isLocal ? 24 : 16;
-            var position = new Vector2(x, row.TargetY);
+            // Slide into place as ranks change, new rows appear at their spot
+            var position = new Vector2((viewport_size.X - row_width) / 2 + (isLocal ? 8 : 0), top + i * (row_height + row_gap));
 
             row.Panel.Position = row.Placed ? row.Panel.Position.Lerp(position, smoothing) : position;
             row.Placed = true;
         }
+    }
+
+    private void build()
+    {
+        viewport = new SubViewport
+        {
+            Size = viewport_size,
+            TransparentBg = true,
+            Disable3D = true,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+            CanvasItemDefaultTextureFilter = Viewport.DefaultCanvasItemTextureFilter.Linear,
+        };
+        AddChild(viewport);
+
+        root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Size = viewport_size };
+        viewport.AddChild(root);
+
+        var material = new StandardMaterial3D
+        {
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            DisableFog = true,
+            AlbedoTexture = viewport.GetTexture(),
+        };
+
+        quad = new MeshInstance3D
+        {
+            Mesh = new QuadMesh { Size = quad_size },
+            MaterialOverride = material,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+
+        // Same depth and tilt as the left side panel, one panel width further left
+        var panel = GetParent().GetNode<Node3D>("PanelLeft");
+        var basis = panel.Transform.Basis;
+        quad.Transform = new Transform3D(basis, panel.Transform.Origin - basis.X.Normalized() * (quad_size.X + panel_gap));
+
+        AddChild(quad);
     }
 
     private Row createRow()
@@ -117,18 +151,18 @@ public partial class MatchLeaderboard : CanvasLayer
                 Size = new Vector2(row_width, row_height),
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             },
-            Style = S.Box(new Color(0, 0, 0, 0.5f), 6, 10, 4),
+            Style = S.Box(new Color(0, 0, 0, 0.5f), 8, 12, 4),
         };
 
-        row.Style.BorderWidthLeft = 3;
+        row.Style.BorderWidthLeft = 4;
         row.Panel.AddThemeStyleboxOverride("panel", row.Style);
 
         var hbox = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        hbox.AddThemeConstantOverride("separation", 10);
+        hbox.AddThemeConstantOverride("separation", 12);
         row.Panel.AddChild(hbox);
 
-        row.Rank = S.Label("1", 20, S.BLACK);
-        row.Rank.CustomMinimumSize = new Vector2(22, 0);
+        row.Rank = S.Label("1", 26, S.BLACK);
+        row.Rank.CustomMinimumSize = new Vector2(28, 0);
         row.Rank.HorizontalAlignment = HorizontalAlignment.Center;
         row.Rank.VerticalAlignment = VerticalAlignment.Center;
         row.Rank.SizeFlagsVertical = Control.SizeFlags.Fill;
@@ -143,25 +177,18 @@ public partial class MatchLeaderboard : CanvasLayer
         info.AddThemeConstantOverride("separation", -2);
         hbox.AddChild(info);
 
-        row.Name = S.Label("", 13, S.MEDIUM, new Color(1, 1, 1, 0.8f));
+        row.Name = S.Label("", 17, S.MEDIUM, new Color(1, 1, 1, 0.8f));
         row.Name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         row.Name.ClipText = true;
         info.AddChild(row.Name);
 
-        row.Score = S.Label("0", 18, S.BOLD);
+        row.Score = S.Label("0", 24, S.BOLD);
         info.AddChild(row.Score);
 
-        row.Combo = S.Label("0x", 14, S.BOLD, new Color(1, 1, 1, 0.7f));
+        row.Combo = S.Label("0x", 18, S.BOLD, new Color(1, 1, 1, 0.7f));
         row.Combo.VerticalAlignment = VerticalAlignment.Center;
         row.Combo.SizeFlagsVertical = Control.SizeFlags.Fill;
         hbox.AddChild(row.Combo);
-
-        // Outlines keep the text readable over busy backgrounds
-        foreach (var label in new[] { row.Rank, row.Name, row.Score, row.Combo })
-        {
-            label.AddThemeConstantOverride("outline_size", 3);
-            label.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.5f));
-        }
 
         root.AddChild(row.Panel);
 

@@ -34,6 +34,12 @@ public partial class SettingsProfile
     public SettingsItem<bool> TabletInput { get; private set; }
 
     /// <summary>
+    /// 3 second countdown before a map starts, like multiplayer
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> Countdown { get; private set; }
+
+    /// <summary>
     /// Toggles cursor drift
     /// </summary>
     [Order]
@@ -487,6 +493,14 @@ public partial class SettingsProfile
             Id = "AbsoluteInput",
             Title = "Absolute Input",
             Description = "Toggles absolute inputs",
+            Section = SettingsSection.Gameplay,
+        };
+
+        Countdown = new(false)
+        {
+            Id = "Countdown",
+            Title = "Countdown",
+            Description = "Counts down 3 seconds before a map starts, with the cursor free to move into place",
             Section = SettingsSection.Gameplay,
         };
 

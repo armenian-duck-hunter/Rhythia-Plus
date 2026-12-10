@@ -134,7 +134,7 @@ public partial class PPProfilePanel : Control
         totalLabel.Text = $"{PPDatabase.TotalPP():N0}pp";
         countLabel.Text =
             plays.Count == 0
-                ? "No ranked plays yet. Pass a map without pausing to earn pp."
+                ? "No ranked plays yet. Pass a map from the start to earn pp."
                 : $"Your best play on each of {plays.Count} map{(plays.Count == 1 ? "" : "s")}. Top play counts 100%, then 5% less each, down to 25%.";
 
         S.Clear(rows);

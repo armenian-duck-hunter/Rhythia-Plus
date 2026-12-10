@@ -268,8 +268,15 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
             startFromSlider.SetValueNoSignal(startFrom / length);
             startFromEdit.Text = Util.String.FormatTime(startFrom / 1000);
-            startButton.Text = $"START{(startFrom > 0 ? $" ({startFromEdit.Text})" : "")}";
+            updateStartButton();
         }
+
+        // In a room the button picks or queues the map instead of starting it
+        Lobby.RoomUpdated += () =>
+        {
+            if (IsInstanceValid(startButton))
+                updateStartButton();
+        };
 
         Lobby.Instance.StartFromChanged += displayStartFrom;
 
@@ -506,6 +513,20 @@ public partial class MapInfoContainer : Panel, ISkinnable
     }
 
     private string mainLabelBase = "";
+
+    private void updateStartButton()
+    {
+        if (!Lobby.InRoom)
+        {
+            string from = Lobby.StartFrom > 0 ? $" ({Util.String.FormatTime(Lobby.StartFrom / 1000)})" : "";
+            startButton.Text = $"START{from}";
+        }
+        else
+        {
+            // Host only mode: only the host picks, everyone else just heads back
+            startButton.Text = Lobby.Mode == QueueMode.HostOnly && !Lobby.IsHost ? "BACK TO LOBBY" : "ADD MAP";
+        }
+    }
 
     /// <summary>
     /// Star rating on its own line under the difficulty

@@ -41,9 +41,11 @@ public partial class PauseMenu : Panel
     public void ShowMenu(bool show = true, bool instant = false)
     {
         Shown = show;
-        runner.Playing = !Shown;
 
         var attempt = runner.Attempt;
+
+        // Multiplayer keeps the map running behind the menu, so everyone stays in sync
+        runner.Playing = attempt.Multiplayer || !Shown;
 
         SoundManager.Song.PitchScale = (float)attempt.Speed;
         SoundManager.Song.StreamPaused = !runner.Playing;

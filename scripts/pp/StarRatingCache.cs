@@ -26,7 +26,9 @@ public static class StarRatingCache
     public static event Action<string> Updated;
 
     // Includes the formula version, so ratings from an older formula are worked out again
-    private static string key(Map map) => $"v{PerformanceCalculator.VERSION}|{map.Name}|{map.MetadataObjectHash}";
+    private static string key(Map map) => $"{version}|{map.Name}|{map.MetadataObjectHash}";
+
+    private static string version => $"v{PerformanceCalculator.DIFFICULTY_VERSION}.{PerformanceCalculator.STAR_VERSION}";
 
     /// <summary>
     /// The map's star rating if it's already known, without queueing anything (for sorting the whole list)
@@ -82,7 +84,7 @@ public static class StarRatingCache
                 ratings = JsonSerializer.Deserialize<Dictionary<string, double>>(File.ReadAllText(path)) ?? [];
 
             // Drop ratings from older formulas
-            string prefix = $"v{PerformanceCalculator.VERSION}|";
+            string prefix = $"{version}|";
 
             foreach (string stale in ratings.Keys.Where(key => !key.StartsWith(prefix, StringComparison.Ordinal)).ToList())
                 ratings.Remove(stale);

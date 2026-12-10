@@ -60,7 +60,7 @@ public partial class Lobby : Node
 
     public const int DEFAULT_PORT = 7777;
     public const int MAX_PLAYERS = 16;
-    private const int protocol_version = 3;
+    private const int protocol_version = 5;
     private const int chunk_size = 64 * 1024;
     private const int chunks_per_frame = 8;
     private const long max_map_bytes = 512L * 1024 * 1024;
@@ -96,6 +96,35 @@ public partial class Lobby : Node
     private static double statsTimer = 0;
     private static string lastStatsKey = "";
     private static uint localMaxCombo = 0;
+
+    // Match start: everyone's map loads frozen at the start, the host says go once all have loaded (or after a
+    // timeout so one slow player can't stall it), then everyone counts down 3 seconds together
+    private const double countdown_ms = 3000;
+    private const double load_timeout_ms = 8000;
+    private static ulong countdownEndsAt = 0;
+    private static ulong hostMatchStartedAt = 0;
+    private static bool countdownSent = false;
+    private static readonly HashSet<long> loaded_players = [];
+
+    // Cursor positions streamed during a match, for spectating
+    private const double cursor_interval = 1.0 / 30;
+    private static double cursorTimer = 0;
+    private static readonly Dictionary<long, Vector2> cursors = [];
+    private static Vector2 spectateDisplay = Vector2.Zero;
+    private static ulong lastSpectateFrame = 0;
+
+    // Vote to skip: everyone still playing has to press space, then the host tells everyone to skip together.
+    // Votes are tied to the note the skip lands on, so a vote from an earlier break can't skip a later one
+    private static readonly Dictionary<int, HashSet<long>> skip_votes = [];
+    private static int localSkipVote = -1;
+    private static int skipVoteTarget = -1;
+    private static int skipVoteCount = 0;
+    private static int skipVoteNeeded = 0;
+
+    /// <summary>
+    /// The player being spectated after giving up, 0 if none
+    /// </summary>
+    public static long SpectatedId { get; private set; } = 0;
 
     public record ChatMessage(string Sender, string Text, bool System);
 
@@ -145,7 +174,7 @@ public partial class Lobby : Node
 
         PPDatabase.Changed += reportTotalPP;
 
-        AddChild(new MatchLeaderboard());
+        // The live leaderboard lives in the game scene's playfield now (see Game), the results overlay stays here
         AddChild(new MatchResults());
     }
 
@@ -168,6 +197,18 @@ public partial class Lobby : Node
 
         if (LocalPlayer?.Playing == true && Game.Attempt != null)
             localMaxCombo = Math.Max(localMaxCombo, Game.Attempt.Combo);
+
+        // Don't let a player who never finished loading hold the match up
+        if (IsHost && hostMatchStartedAt > 0 && !countdownSent && Time.GetTicksMsec() - hostMatchStartedAt > load_timeout_ms)
+            sendCountdown();
+
+        cursorTimer += delta;
+
+        if (cursorTimer >= cursor_interval)
+        {
+            cursorTimer = 0;
+            sendCursor();
+        }
 
         statsTimer += delta;
 
@@ -423,6 +464,9 @@ public partial class Lobby : Node
             // Nobody else is guaranteed to have their maps
             if (queue.RemoveAll(item => item.OwnerId == id) > 0)
                 broadcastRoom();
+
+            checkAllLoaded();
+            recheckSkipVotes();
         }
 
         RoomUpdated?.Invoke();
@@ -488,6 +532,7 @@ public partial class Lobby : Node
             DifficultyName = Map.DifficultyName,
             Difficulty = Map.Difficulty,
             Length = Map.Length,
+            Stars = StarRatingCache.Peek(Map) ?? PerformanceCalculator.StarRating(Map),
             Speed = Speed,
             StartFrom = StartFrom,
             CameraMode = CameraMode.Name,
@@ -1142,13 +1187,7 @@ public partial class Lobby : Node
             return;
         }
 
-        var waiting = WaitingFor;
-
-        if (waiting.Length > 0)
-        {
-            _ = ToastNotification.Notify($"Waiting for: {string.Join(", ", waiting.Select(p => p.Name))}", 1);
-            return;
-        }
+        // The host can force start: anyone not ready still plays if they have the map, otherwise they sit it out
 
         Instance.Rpc(MethodName.startMatch, current.MapName, current.MapHash, current.Speed, current.StartFrom, current.CameraMode, current.Mods);
 
@@ -1185,6 +1224,19 @@ public partial class Lobby : Node
         var modifiers = Rhythia.Modifiers.Where(mod => mods.Contains(mod.Name)).ToList();
 
         matchStartedAt = Time.GetTicksMsec();
+        countdownEndsAt = 0;
+        cursors.Clear();
+        SpectatedId = 0;
+        skip_votes.Clear();
+        localSkipVote = -1;
+        skipVoteTarget = -1;
+
+        if (IsHost)
+        {
+            hostMatchStartedAt = Time.GetTicksMsec();
+            countdownSent = false;
+            loaded_players.Clear();
+        }
         lastStatsKey = "";
         localMaxCombo = 0;
 
@@ -1208,7 +1260,8 @@ public partial class Lobby : Node
             return;
 
         bool leftGame = SceneManager.Scene is MainMenu && Time.GetTicksMsec() - matchStartedAt > 3000;
-        bool finished = attempt.Stopped || leftGame;
+        // Giving up keeps the map running to spectate, but this player's play is over
+        bool finished = attempt.Stopped || leftGame || Game.Instance?.Runner?.Spectating == true;
         double progress = attempt.Map.Length > 0 ? Math.Clamp(attempt.Progress / attempt.Map.Length, 0, 1) : 0;
 
         double pp = attempt.PP;
@@ -1291,6 +1344,254 @@ public partial class Lobby : Node
         player.Alive = alive;
         player.Finished = finished;
         player.PP = pp;
+
+        if (finished)
+            recheckSkipVotes();
+    }
+
+    #endregion
+
+    #region Countdown and spectating
+
+    /// <summary>
+    /// Whether the match clock can run: true once the countdown has finished (or outside a room)
+    /// </summary>
+    public static bool CountdownFinished => !InRoom || (countdownEndsAt > 0 && Time.GetTicksMsec() >= countdownEndsAt);
+
+    /// <summary>
+    /// What to show over the playfield while a match starts, or null once it's going
+    /// </summary>
+    public static string CountdownText
+    {
+        get
+        {
+            if (!InRoom)
+                return null;
+
+            if (countdownEndsAt == 0)
+                return "Waiting for players...";
+
+            long remaining = (long)countdownEndsAt - (long)Time.GetTicksMsec();
+
+            if (remaining > 0)
+                return $"{Math.Ceiling(remaining / 1000.0)}";
+
+            return remaining > -600 ? "GO!" : null;
+        }
+    }
+
+    /// <summary>
+    /// Our map has loaded and is waiting at the start
+    /// </summary>
+    public static void MatchLoaded()
+    {
+        if (!InRoom)
+            return;
+
+        if (IsHost)
+            Instance.markLoaded(LocalId);
+        else
+            Instance.RpcId(1, MethodName.matchLoaded);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void matchLoaded()
+    {
+        if (IsHost)
+            markLoaded(Multiplayer.GetRemoteSenderId());
+    }
+
+    private void markLoaded(long id)
+    {
+        loaded_players.Add(id);
+        checkAllLoaded();
+    }
+
+    private static void checkAllLoaded()
+    {
+        if (!IsHost || countdownSent || hostMatchStartedAt == 0)
+            return;
+
+        if (Players.Where(p => p.Playing).All(p => loaded_players.Contains(p.Id)))
+            sendCountdown();
+    }
+
+    private static void sendCountdown()
+    {
+        countdownSent = true;
+        hostMatchStartedAt = 0;
+        Instance.Rpc(MethodName.beginCountdown);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void beginCountdown()
+    {
+        countdownEndsAt = Time.GetTicksMsec() + (ulong)countdown_ms;
+    }
+
+    private void sendCursor()
+    {
+        var local = LocalPlayer;
+        var attempt = Game.Attempt;
+
+        if (local == null || !local.Playing || local.Finished || attempt == null || SceneManager.Scene is not Game)
+            return;
+
+        Rpc(MethodName.reportCursor, attempt.CursorPosition.X, attempt.CursorPosition.Y);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
+    private void reportCursor(float x, float y)
+    {
+        cursors[Multiplayer.GetRemoteSenderId()] = new Vector2(x, y);
+    }
+
+    /// <summary>
+    /// Players we could spectate: still playing, not us
+    /// </summary>
+    public static List<Player> Spectatable => [.. Players.Where(p => p.Playing && !p.Finished && p.Id != LocalId).OrderBy(p => p.Name)];
+
+    public static Player SpectatedPlayer => Players.FirstOrDefault(p => p.Id == SpectatedId);
+
+    /// <summary>
+    /// Switch to the next (or previous) player still playing. Also used to pick someone when the current one finishes
+    /// </summary>
+    public static void CycleSpectate(int direction = 1)
+    {
+        var candidates = Spectatable;
+
+        if (candidates.Count == 0)
+        {
+            SpectatedId = 0;
+            return;
+        }
+
+        int index = candidates.FindIndex(p => p.Id == SpectatedId);
+        index = index < 0 ? 0 : (index + direction + candidates.Count) % candidates.Count;
+
+        // Jump straight to their cursor rather than sliding across from the last one
+        if (SpectatedId != candidates[index].Id && cursors.TryGetValue(candidates[index].Id, out var position))
+            spectateDisplay = position;
+
+        SpectatedId = candidates[index].Id;
+    }
+
+    /// <summary>
+    /// Smoothed cursor position of the spectated player (it arrives ~30 times a second)
+    /// </summary>
+    public static Vector2 SpectatedCursor()
+    {
+        if (SpectatedPlayer is not { Playing: true, Finished: false })
+            CycleSpectate();
+
+        ulong now = Time.GetTicksMsec();
+        double dt = lastSpectateFrame == 0 ? 0 : (now - lastSpectateFrame) / 1000.0;
+        lastSpectateFrame = now;
+
+        if (cursors.TryGetValue(SpectatedId, out var target))
+            spectateDisplay = spectateDisplay.Lerp(target, (float)(1 - Math.Exp(-25 * dt)));
+
+        return spectateDisplay;
+    }
+
+    /// <summary>
+    /// Vote to skip to the given note (the one after the break). Skips for everyone once all players still playing
+    /// have voted for it
+    /// </summary>
+    public static void VoteSkip(int target)
+    {
+        if (!InRoom || localSkipVote == target)
+            return;
+
+        localSkipVote = target;
+
+        if (IsHost)
+            Instance.countSkipVote(LocalId, target);
+        else
+            Instance.RpcId(1, MethodName.voteSkip, target);
+    }
+
+    /// <summary>
+    /// Text for the skip prompt, e.g. "Skip 1/2  ·  press Space to vote"
+    /// </summary>
+    public static string SkipVoteText(int target, bool complete)
+    {
+        int votes = skipVoteTarget == target ? skipVoteCount : 0;
+        int needed = Math.Max(skipVoteTarget == target ? skipVoteNeeded : Players.Count(p => p.Playing && !p.Finished), 1);
+        string action = complete ? "Complete" : "Skip";
+
+        return localSkipVote == target ? $"{action} {votes}/{needed}  ·  waiting for others" : $"{action} {votes}/{needed}  ·  press Space to vote";
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void voteSkip(int target)
+    {
+        if (IsHost)
+            countSkipVote(Multiplayer.GetRemoteSenderId(), target);
+    }
+
+    private void countSkipVote(long id, int target)
+    {
+        if (!skip_votes.TryGetValue(target, out var votes))
+            skip_votes[target] = votes = [];
+
+        votes.Add(id);
+        resolveSkipVote(target);
+    }
+
+    /// <summary>
+    /// Someone stopped playing (gave up, finished, left): the votes already in may now be enough
+    /// </summary>
+    private static void recheckSkipVotes()
+    {
+        if (!IsHost)
+            return;
+
+        foreach (int target in skip_votes.Keys.ToList())
+            Instance.resolveSkipVote(target);
+    }
+
+    private void resolveSkipVote(int target)
+    {
+        if (!skip_votes.TryGetValue(target, out var votes))
+            return;
+
+        // Only players still playing need to agree, spectators and finished players don't hold it up
+        var voters = Players.Where(p => p.Playing && !p.Finished).Select(p => p.Id).ToHashSet();
+        int count = votes.Count(voters.Contains);
+
+        Rpc(MethodName.skipVoteUpdate, target, count, voters.Count);
+
+        if (count >= voters.Count)
+        {
+            skip_votes.Remove(target);
+            Rpc(MethodName.skipNow, target);
+        }
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void skipVoteUpdate(int target, int count, int needed)
+    {
+        skipVoteTarget = target;
+        skipVoteCount = count;
+        skipVoteNeeded = needed;
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = true, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void skipNow(int target)
+    {
+        skipVoteTarget = -1;
+
+        var runner = Game.Instance?.Runner;
+
+        // Only if we're still at the same break (everyone is, the map plays in sync)
+        if (
+            SceneManager.Scene is Game
+            && runner?.Attempt != null
+            && runner.ObjectIndicesStart.TryGetValue(typeof(Note), out int next)
+            && next == target
+        )
+            runner.Skip();
     }
 
     #endregion

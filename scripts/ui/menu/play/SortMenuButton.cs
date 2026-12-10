@@ -45,6 +45,9 @@ public partial class SortMenuButton : Button, ISkinnable
         }
 
         UpdateSkin(SkinManager.Instance.Skin);
+
+        // Show the sort restored from last time, once the map list has loaded it
+        Callable.From(showCurrentSort).CallDeferred();
     }
 
     public override void _Input(InputEvent @event)
@@ -82,6 +85,24 @@ public partial class SortMenuButton : Button, ISkinnable
 
             MapList.Instance.Sorting.Value = result;
         }
+    }
+
+    private void showCurrentSort()
+    {
+        if (MapList.Instance == null)
+            return;
+
+        foreach (Button button in buttons.GetChildren().Cast<Button>())
+        {
+            bool current = Enum.TryParse<MapList.SortType>(button.Name, true, out var type) && type == MapList.Instance.Sorting.Value;
+            button.Disabled = current;
+
+            if (current)
+                previousButton = button;
+        }
+
+        orderLabel.Text = MapList.Instance.Ascending.Value ? "Ascending" : "Descending";
+        UpdateSkin(SkinManager.Instance.Skin);
     }
 
     private void toggleOrder()

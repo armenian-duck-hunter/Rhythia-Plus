@@ -19,7 +19,7 @@ public partial class PerformanceDisplay : UIComponent
     {
         pp.Text = $"{attempt.LivePP:N0}pp";
 
-        // Dimmer when the play can't award pp (failed, paused, start from, unrankable mods)
+        // Dimmer when the play can't award pp (failed, start from, unrankable mods)
         var outline = pp.OutlineModulate;
         outline.A = attempt.Ranked || attempt.IsReplay ? 0.39f : 0.15f;
         pp.OutlineModulate = outline;

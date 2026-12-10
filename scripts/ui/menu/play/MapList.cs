@@ -121,7 +121,14 @@ public partial class MapList : Panel, ISkinnable
         scrollBarBackgroundMiddle = scrollBarBackground.GetNode<TextureRect>("Middle");
         scrollBarBackgroundBottom = scrollBarBackground.GetNode<TextureRect>("Bottom");
 
-        Sorting.ValueChanged += (_, _) => Sort();
+        // Restore the last sort before anything sorts, then remember changes across launches
+        loadSortSettings();
+
+        Sorting.ValueChanged += (_, _) =>
+        {
+            Sort();
+            saveSortSettings();
+        };
 
         // Once the background star rating pass finishes, put any newly rated maps in their place
         StarRatingCache.Updated += mapName =>
@@ -129,7 +136,11 @@ public partial class MapList : Panel, ISkinnable
             if (mapName == null && Sorting.Value == SortType.StarRating && IsInstanceValid(this))
                 Sort();
         };
-        Ascending.ValueChanged += (_, _) => Sort();
+        Ascending.ValueChanged += (_, _) =>
+        {
+            Sort();
+            saveSortSettings();
+        };
 
         MouseExited += () =>
         {
@@ -450,12 +461,10 @@ public partial class MapList : Panel, ISkinnable
             }
         }
 
-        if (!changed && playIfPreSelected)
+        // In multiplayer only the Add map button adds or picks a map, clicking again just keeps it selected
+        if (!changed && playIfPreSelected && !Lobby.InRoom)
         {
-            if (Lobby.InRoom)
-                Lobby.PlayPressed();
-            else
-                Game.Play(Lobby.Map, Lobby.Speed, Lobby.StartFrom, Lobby.CameraMode, Lobby.Modifiers);
+            Game.Play(Lobby.Map, Lobby.Speed, Lobby.StartFrom, Lobby.CameraMode, Lobby.Modifiers);
         }
 
         selectedMapID = map.Name;
@@ -474,6 +483,30 @@ public partial class MapList : Panel, ISkinnable
         {
             mainMenu.Transition(mainMenu.PlayMenu);
         }
+    }
+
+    private static string sortSettingsPath => $"{Constants.USER_FOLDER}/menu.cfg";
+
+    private void loadSortSettings()
+    {
+        var config = new ConfigFile();
+
+        if (config.Load(sortSettingsPath) != Error.Ok)
+            return;
+
+        if (Enum.TryParse(config.GetValue("song_select", "sort", nameof(SortType.Alphabetical)).AsString(), out SortType sort))
+            Sorting.Value = sort;
+
+        Ascending.Value = config.GetValue("song_select", "ascending", true).AsBool();
+    }
+
+    private void saveSortSettings()
+    {
+        var config = new ConfigFile();
+        config.Load(sortSettingsPath);
+        config.SetValue("song_select", "sort", Sorting.Value.ToString());
+        config.SetValue("song_select", "ascending", Ascending.Value);
+        config.Save(sortSettingsPath);
     }
 
     public void Sort()

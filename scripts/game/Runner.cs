@@ -29,6 +29,21 @@ public partial class Runner : Node3D
     public bool Playing = false;
     public bool StopQueued = false;
 
+    /// <summary>
+    /// Gave up in a multiplayer match and is watching another player
+    /// </summary>
+    public bool Spectating = false;
+
+    /// <summary>
+    /// Multiplayer match waiting at the start for everyone to load and the countdown to finish
+    /// </summary>
+    public bool Holding => Attempt != null && !Spectating && (Attempt.Multiplayer ? !Lobby.CountdownFinished : Time.GetTicksMsec() < CountdownEndsAt);
+
+    /// <summary>
+    /// Single player countdown (Countdown setting): when the clock starts, 0 for none
+    /// </summary>
+    public ulong CountdownEndsAt = 0;
+
     private SettingsProfile settings;
     private AutoplayHandler autoplayHandler;
     private double lastFrame = Time.GetTicksUsec();
@@ -84,7 +99,9 @@ public partial class Runner : Node3D
             return;
         }
 
-        Attempt.Progress += delta * 1000 * Speed;
+        // Multiplayer: the clock stays at the start until everyone's loaded and the countdown ends (the cursor still moves)
+        if (!Holding)
+            Attempt.Progress += delta * 1000 * Speed;
 
         // De-sync corrector
 
@@ -106,14 +123,25 @@ public partial class Runner : Node3D
 
         // Save replay frame
 
-        if (autoplayEnabled)
+        if (Spectating)
+        {
+            Game.Instance.CursorManager.UpdateAutoplayCursor(Lobby.SpectatedCursor());
+        }
+        else if (autoplayEnabled)
         {
             Game.Instance.CursorManager.UpdateAutoplayCursor(autoplayHandler.GetCursorPosition(Attempt.Progress));
             processAutoplayHits();
         }
 
         // if not paused & record replays on & not a temporary map & time from now and last replay frame was 60 frames apart
-        if (!autoplayEnabled && !Attempt.Stopped && settings.RecordReplays && !Attempt.Map.Ephemeral && now - Attempt.LastReplayFrame >= 1000000 / 60)
+        if (
+            !autoplayEnabled
+            && !Spectating
+            && !Attempt.Stopped
+            && settings.RecordReplays
+            && !Attempt.Map.Ephemeral
+            && now - Attempt.LastReplayFrame >= 1000000 / 60
+        )
         {
             if (
                 Attempt.ReplayFrames.Count == 0
@@ -269,6 +297,7 @@ public partial class Runner : Node3D
 
         Map = Attempt.Map;
         Speed = Attempt.Speed;
+        Spectating = false;
 
         ObjectIndicesStart = [];
         ObjectIndicesEnd = [];
@@ -443,6 +472,19 @@ public partial class Runner : Node3D
 
     public void GiveUp()
     {
+        // In multiplayer the map keeps going for everyone else, so watch them instead of leaving
+        if (Attempt.Multiplayer && !Spectating && Lobby.InRoom && Lobby.Spectatable.Count > 0)
+        {
+            Fail();
+            Spectating = true;
+
+            // The replay would otherwise fill up with someone else's cursor
+            Game.Instance.ReplayManager.CurrentMode = ReplayManager.Mode.NONE;
+            Game.Instance.Menu.HideMenu();
+            Lobby.CycleSpectate();
+            return;
+        }
+
         Fail();
         Stop();
     }
@@ -555,6 +597,10 @@ public partial class Runner : Node3D
 
     private void onHitResultChanged(int noteIndex, HitResult hitResult)
     {
+        // Spectating: notes still play out against the other player's cursor, but they don't count for us
+        if (Spectating)
+            return;
+
         double judgmentProgress = hitResultProgressOverride ?? Attempt.Progress;
         float lateness = Attempt.IsReplay
             ? Attempt.HitsInfo[noteIndex]
@@ -577,6 +623,9 @@ public partial class Runner : Node3D
                 var hitNote = Attempt.Map.Notes[noteIndex];
                 Attempt.PrecisionSum += PerformanceCalculator.Precision(Attempt.CursorPosition, hitNote.X, hitNote.Y);
 
+                if (noteIndex < Attempt.HitNotes.Length)
+                    Attempt.HitNotes[noteIndex] = true;
+
                 if (!Attempt.IsReplay)
                 {
                     Stats.Instance.NotesHit++;
@@ -598,6 +647,7 @@ public partial class Runner : Node3D
                 break;
             case HitResult.Miss:
                 Attempt.Misses++;
+                Attempt.WeightedMisses += noteIndex < Attempt.MissWeights.Length ? Attempt.MissWeights[noteIndex] : 1;
                 Attempt.Sum++;
                 Attempt.Accuracy = Mathf.Floor((float)Attempt.Hits / Attempt.Sum * 10000) / 100;
                 Attempt.Combo = 0;
@@ -636,6 +686,8 @@ public partial class Runner : Node3D
             {
                 QueueStop();
             }
+
+            Attempt.UpdatePerformance();
         }
 
         EmitSignal(SignalName.AttemptStatsUpdated, Attempt);
