@@ -5,7 +5,7 @@
 <h3 align="center">Rhythia+ is a free rhythm game where you move your mouse across a 3×3 grid, now with multiplayer and pp.</h3>
 
 <p align="center">
-  <a href="https://github.com/armanian-duck-hunter/Rhythia-Plus/releases/latest"><img src="https://img.shields.io/github/v/release/armanian-duck-hunter/Rhythia-Plus?label=Release&color=ff2a4a" alt="Latest release"></a>
+  <a href="https://github.com/armenian-duck-hunter/Rhythia-Plus/releases/latest"><img src="https://img.shields.io/github/v/release/armenian-duck-hunter/Rhythia-Plus?label=Release&color=ff2a4a" alt="Latest release"></a>
   <a href="https://godotengine.org/download"><img src="https://img.shields.io/badge/Godot-4.7-%23478CBF?logo=godot-engine&logoColor=white" alt="Godot 4.7"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue" alt="AGPL-3.0"></a>
 </p>
@@ -13,7 +13,7 @@
 ---
 
 > [!CAUTION]
-> **Rhythia+ is an unofficial community fork. It is NOT affiliated with or endorsed by Rhythia, CAPO Games, Steam Rhythia, or rhythia.com.** Please don't ask any of them for help with Rhythia+. Report Rhythia+ problems on this repository's [issues page](https://github.com/armanian-duck-hunter/Rhythia-Plus/issues) instead.
+> **Rhythia+ is an unofficial community fork. It is NOT affiliated with or endorsed by Rhythia, CAPO Games, Steam Rhythia, or rhythia.com.** Please don't ask any of them for help with Rhythia+. Report Rhythia+ problems on this repository's [issues page](https://github.com/armenian-duck-hunter/Rhythia-Plus/issues) instead.
 
 ---
 
@@ -57,12 +57,12 @@ You can read the full patch notes in game from **Release Notes** on the main men
 > [!IMPORTANT]
 > **Don't** clone this repository to play the game. Use the download links below instead.
 
-You can find every version on the [releases page](https://github.com/armanian-duck-hunter/Rhythia-Plus/releases).
+You can find every version on the [releases page](https://github.com/armenian-duck-hunter/Rhythia-Plus/releases).
 
 | Platform | Direct Download |
 |---|---|
-| **Windows** | [Download](https://github.com/armanian-duck-hunter/Rhythia-Plus/releases/latest/download/Rhythia-Plus-Windows.zip) |
-| **Linux** | [Download](https://github.com/armanian-duck-hunter/Rhythia-Plus/releases/latest/download/Rhythia-Plus-Linux.zip) |
+| **Windows** | [Download](https://github.com/armenian-duck-hunter/Rhythia-Plus/releases/latest/download/Rhythia-Plus-Windows.zip) |
+| **Linux** | [Download](https://github.com/armenian-duck-hunter/Rhythia-Plus/releases/latest/download/Rhythia-Plus-Linux.zip) |
 
 Rhythia+ checks this repository for new versions when it starts, and offers to update itself when one is out.
 
@@ -77,7 +77,7 @@ Rhythia+ checks this repository for new versions when it starts, and offers to u
 
 1. Download `Rhythia-Plus-Windows.zip`.
 2. Extract the `.zip` file to a folder of your choice.
-3. Run `Rhythia.exe`.
+3. Run `Rhythia-Plus-Windows.exe`.
 
 > [!WARNING]
 > You **must** have the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) installed to run the game on Windows.
@@ -88,7 +88,7 @@ Rhythia+ checks this repository for new versions when it starts, and offers to u
 
 1. Download `Rhythia-Plus-Linux.zip`.
 2. Right-click the downloaded file and extract it.
-3. Run `Rhythia.x86_64`.
+3. Run `Rhythia-Plus-Linux`.
 
 #### Terminal
 
@@ -100,7 +100,7 @@ Rhythia+ checks this repository for new versions when it starts, and offers to u
 cd $HOME/Downloads
 unzip -d Rhythia-Plus Rhythia-Plus-Linux.zip
 cd Rhythia-Plus
-./Rhythia.x86_64
+./Rhythia-Plus-Linux
 ```
 
 ### Linux Troubleshooting
@@ -108,10 +108,10 @@ cd Rhythia-Plus
 If the game doesn't start, make the binary executable from inside your Rhythia+ folder:
 
 ```bash
-chmod +x Rhythia.x86_64
+chmod +x Rhythia-Plus-Linux
 ```
 
-Still having trouble? Open an [issue](https://github.com/armanian-duck-hunter/Rhythia-Plus/issues).
+Still having trouble? Open an [issue](https://github.com/armenian-duck-hunter/Rhythia-Plus/issues).
 
 ---
 
@@ -145,7 +145,7 @@ The game doesn't come with any maps. Download them separately and import them in
 | [Git LFS](https://git-lfs.github.com/) | Latest | Required for large binary assets |
 
 ```bash
-git clone https://github.com/armanian-duck-hunter/Rhythia-Plus.git
+git clone https://github.com/armenian-duck-hunter/Rhythia-Plus.git
 cd Rhythia-Plus
 git lfs pull
 dotnet tool restore

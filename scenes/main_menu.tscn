@@ -1904,11 +1904,11 @@ text = "[font_size=20][color=ffffff]o[/color][color=a855f7]m[/color][color=fffff
 fit_content = true
 horizontal_alignment = 1
 
-[node name="armanian-duck-hunter" type="RichTextLabel" parent="Menus/Extras/Contributors/ScrollContainer/VBoxContainer" unique_id=1907341166]
+[node name="armenian-duck-hunter" type="RichTextLabel" parent="Menus/Extras/Contributors/ScrollContainer/VBoxContainer" unique_id=1907341166]
 layout_mode = 2
 mouse_filter = 1
 bbcode_enabled = true
-text = "[font_size=20]armanian-duck-hunter"
+text = "[font_size=20]armenian-duck-hunter"
 fit_content = true
 horizontal_alignment = 1
 
