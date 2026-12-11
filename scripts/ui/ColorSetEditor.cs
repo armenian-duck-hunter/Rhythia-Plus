@@ -116,7 +116,8 @@ public partial class ColorSetEditor : CanvasLayer
 
     private void updateLayout()
     {
-        if (root.Size.X <= 0 || root.Size.Y <= 0)
+        // Resized can fire while _Ready is still building the panel, before content exists
+        if (content == null || root.Size.X <= 0 || root.Size.Y <= 0)
             return;
 
         // Laid out at the reference size and scaled to the window, like the other menus
