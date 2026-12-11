@@ -139,6 +139,10 @@ public partial class SettingsManager : Node
 
         if (!File.Exists(Constants.USER_FOLDER_POINTER) || string.IsNullOrWhiteSpace(File.ReadAllText(Constants.USER_FOLDER_POINTER)))
         {
+            // First launch of Rhythia+: bring over the original client's maps, scores and settings, once
+            if (!File.Exists(Constants.USER_FOLDER_POINTER))
+                RhythiaImport.Run(Constants.DEFAULT_USER_FOLDER);
+
             currentDir = Constants.DEFAULT_USER_FOLDER;
             File.WriteAllText(Constants.USER_FOLDER_POINTER, $"CurrentDir:{Constants.DEFAULT_USER_FOLDER}\nPreviousDir:");
             return [currentDir, previousDir];

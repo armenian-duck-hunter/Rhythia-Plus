@@ -121,10 +121,10 @@ Your maps, replays, skins and settings are stored separately from the game itsel
 
 | Platform | Path |
 |---|---|
-| **Windows** | `%appdata%\Rhythia` |
-| **Linux** | `~/.local/share/Rhythia` |
+| **Windows** | `%appdata%\RhythiaPlus` |
+| **Linux** | `~/.local/share/RhythiaPlus` |
 
-Rhythia+ uses the same user folder as the original Rhythia client, so your existing maps, scores and settings carry over.
+Rhythia+ keeps its own user folder, separate from the original Rhythia client's, so the two clients never overwrite each other's data. On the first launch, Rhythia+ imports your maps, scores, replays, skins and settings from Rhythia automatically. After that, the two folders are independent. Maps are shared using hard links where possible, so they don't take up disk space twice.
 
 You can open the user folder from the game with the **User Folder** button on the top bar. You can also move it in **Settings** → **Other** → **Set User Folder Path**.
 

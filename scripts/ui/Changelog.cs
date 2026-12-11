@@ -14,6 +14,21 @@ public static class Changelog
     public static readonly Release[] RELEASES =
     [
         new(
+            "0.3.1",
+            "Rhythia+ gets its own user folder",
+            [
+                new(
+                    "User Data",
+                    [
+                        "Rhythia+ now keeps its data in its own RhythiaPlus folder, separate from Rhythia",
+                        "Your Rhythia maps, scores, replays, skins and settings are imported automatically on first launch",
+                        "Maps are shared between the two folders, so they don't take up space twice",
+                    ]
+                ),
+                new("Fixes", ["The auto updater on Linux now installs the update instead of just closing the game"]),
+            ]
+        ),
+        new(
             "0.3.0",
             "The first Rhythia+ release",
             [
