@@ -7,6 +7,11 @@ public partial class SkinProfile : RefCounted
 
     public ImageTexture CursorImage { get; set; } = new();
 
+    /// <summary>
+    /// The cursor image in grayscale, colorized with the Outside Cursor Color
+    /// </summary>
+    public ImageTexture OutsideCursorImage { get; set; }
+
     public ImageTexture GridImage { get; set; } = new();
 
     public ImageTexture GridGuidesImage { get; set; } = new();

@@ -490,6 +490,11 @@ public partial class Runner : Node3D
             Game.Instance.ReplayManager.CurrentMode = ReplayManager.Mode.NONE;
             Game.Instance.Menu.HideMenu();
             Lobby.CycleSpectate();
+
+            // Trail the player's clock by a beat so their streamed judgments arrive before each note
+            // is judged; Seek rewinds the song and the object window along with it. Already-judged
+            // notes stay judged, and the rewound stretch gets re-judged from the stream
+            Seek(Math.Max(Attempt.StartFrom, Attempt.Progress - Constants.SPECTATE_DELAY * Speed));
             return;
         }
 
@@ -605,6 +610,13 @@ public partial class Runner : Node3D
 
     private void onHitResultChanged(int noteIndex, HitResult hitResult)
     {
+        // Multiplayer: stream the real judgment so spectators apply what actually happened instead of
+        // guessing from a laggy cursor
+        if (Attempt.Multiplayer && !Spectating && !Attempt.IsReplay && hitResult != HitResult.None)
+        {
+            Lobby.QueueJudgment(noteIndex, hitResult == HitResult.Hit ? (byte)1 : (byte)2);
+        }
+
         // Spectating: notes still play out against the other player's cursor, but they don't count for us
         if (Spectating)
             return;

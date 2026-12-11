@@ -163,6 +163,40 @@ public partial class SkinManager : Node
             skin.NoteColors = colors;
         }
 
+        // Cursor
+
+        // A custom cursor image overrides the skin's (which loadTexture already fell back to default
+        // for), and a tint color multiplies whatever image is left, white leaving it untouched
+        // .Value: interpolating the setting itself gives its type name, not the chosen file
+        ImageTexture cursorImage = skin.CursorImage;
+
+        if (settings.CursorImage.Value != "skin")
+        {
+            string cursorPath = $"{Constants.USER_FOLDER}/cursors/{settings.CursorImage.Value}.png";
+            ImageTexture custom = File.Exists(cursorPath) ? loadTextureFile(cursorPath) : null;
+
+            if (custom != null)
+                Logger.Log($"Cursor: using {cursorPath}");
+            else
+                Logger.Error($"Cursor: couldn't load {cursorPath}, using the skin's cursor");
+
+            cursorImage = custom ?? skin.CursorImage;
+        }
+        // The outside play area cursor: same image, grayscale then colorized so any cursor reads as one color
+        Color outsideColor = Util.Misc.ParseColor(settings.OutsideCursorColor.Value, new Color(0.55f, 0, 0));
+        outsideColor.A = 1;
+        skin.OutsideCursorImage = colorizeImage(cursorImage, outsideColor);
+
+        Color cursorColor = Util.Misc.ParseColor(settings.CursorColor.Value, Colors.White);
+
+        if (cursorImage != null && cursorColor != Colors.White)
+        {
+            cursorColor.A = 1;
+            cursorImage = tintImage(cursorImage, cursorColor);
+        }
+
+        skin.CursorImage = cursorImage;
+
         // Spaces
 
         skin.GameSpace = loadSpace($"res://prefabs/spaces/{(settings.GameSpace == "skin" ? skin.Config.GameSpace : settings.GameSpace)}.tscn");
@@ -207,6 +241,66 @@ public partial class SkinManager : Node
             return null;
 
         image.Convert(Image.Format.Rgba8);
+        image.GenerateMipmaps();
+
+        return ImageTexture.CreateFromImage(image);
+    }
+
+    private static ImageTexture loadTextureFile(string fullPath)
+    {
+        var image = Image.LoadFromFile(fullPath);
+        if (image == null)
+            return null;
+
+        image.Convert(Image.Format.Rgba8);
+        image.GenerateMipmaps();
+
+        return ImageTexture.CreateFromImage(image);
+    }
+
+    /// <summary>
+    /// Multiplies every pixel by a tint color, keeping alpha
+    /// </summary>
+    private static ImageTexture tintImage(ImageTexture texture, Color tint)
+    {
+        if (texture == null)
+            return null;
+
+        var source = texture.GetImage();
+        var image = Image.CreateEmpty(source.GetWidth(), source.GetHeight(), false, Image.Format.Rgba8);
+
+        for (int y = 0; y < image.GetHeight(); y++)
+        {
+            for (int x = 0; x < image.GetWidth(); x++)
+            {
+                var color = source.GetPixel(x, y);
+                image.SetPixel(x, y, new Color(color.R * tint.R, color.G * tint.G, color.B * tint.B, color.A));
+            }
+        }
+
+        image.GenerateMipmaps();
+
+        return ImageTexture.CreateFromImage(image);
+    }
+
+    private static ImageTexture colorizeImage(ImageTexture texture, Color tint)
+    {
+        if (texture == null)
+            return null;
+
+        var source = texture.GetImage();
+        var image = Image.CreateEmpty(source.GetWidth(), source.GetHeight(), false, Image.Format.Rgba8);
+
+        for (int y = 0; y < image.GetHeight(); y++)
+        {
+            for (int x = 0; x < image.GetWidth(); x++)
+            {
+                var color = source.GetPixel(x, y);
+                float gray = color.R * 0.299f + color.G * 0.587f + color.B * 0.114f;
+                image.SetPixel(x, y, new Color(gray * tint.R, gray * tint.G, gray * tint.B, color.A));
+            }
+        }
+
         image.GenerateMipmaps();
 
         return ImageTexture.CreateFromImage(image);

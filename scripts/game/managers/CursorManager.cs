@@ -41,6 +41,8 @@ public partial class CursorManager : Node
 
     public override void _EnterTree()
     {
+        PointerOutside = false;
+
         settings = Game.Attempt.IsReplay ? Game.Attempt.Replays[0].Settings : Game.Attempt.Settings;
         cursorMesh.Transform = Transform3D.Identity;
         cursors = [cursorMesh];
@@ -121,6 +123,65 @@ public partial class CursorManager : Node
         var attempt = runner.Attempt;
 
         attempt.CameraMode.Process(attempt, replayManager, camera, cursors[cursorIndex], inputDelta, sensitivity);
+    }
+
+    /// <summary>
+    /// Screen pixels the drawn cursor moves per grid unit. The camera follows the cursor by the parallax amount, so
+    /// that part of the movement doesn't show on screen
+    /// </summary>
+    public float PixelsPerUnit()
+    {
+        var grid = cursorMesh.GetParent<Node3D>();
+        float projected = (camera.UnprojectPosition(grid.ToGlobal(Vector3.Right)) - camera.UnprojectPosition(grid.ToGlobal(Vector3.Zero))).Length();
+
+        return projected * Math.Max(0.1f, 1 - (float)(double)settings.CameraParallax);
+    }
+
+    /// <summary>
+    /// Last real pointer position for tablet input, and whether it's past the edge of the play area
+    /// </summary>
+    public Vector2 PointerPosition { get; private set; }
+
+    public bool PointerOutside { get; private set; }
+
+    /// <summary>
+    /// How big the drawn cursor is on screen, in pixels
+    /// </summary>
+    public float CursorScreenSize()
+    {
+        var grid = cursorMesh.GetParent<Node3D>();
+        float pixels = (camera.UnprojectPosition(grid.ToGlobal(Vector3.Right)) - camera.UnprojectPosition(grid.ToGlobal(Vector3.Zero))).Length();
+
+        return cursorMesh.GetAabb().Size.X * cursorMesh.Scale.X * pixels;
+    }
+
+    /// <summary>
+    /// Where the pointer has to be for the cursor to sit in the middle of the grid
+    /// </summary>
+    public Vector2 MappingCenter() => camera.GetViewport().GetVisibleRect().Size / 2;
+
+    /// <summary>
+    /// Tablet input, like osu!: the cursor goes straight to where the pointer is on screen, clamped to the play area.
+    /// The pointer can roam the whole screen, leaving the area holds the cursor at the edge and coming back puts it
+    /// right under the pointer again, so nothing drifts. Override Tablet Sensitivity scales it around the middle,
+    /// otherwise it's 1:1 with the real pointer
+    /// </summary>
+    public void UpdateCursorMapped(Vector2 pointer, int cursorIndex = 0)
+    {
+        settings ??= runner.Attempt.Settings;
+
+        var offset = pointer - MappingCenter();
+        EmitSignalOnCursorUpdated(offset);
+
+        sensitivity = 120f / PixelsPerUnit() * (settings.OverrideTabletSensitivity ? (float)(double)settings.Sensitivity : 1f);
+
+        var target = offset * sensitivity / 120f;
+        PointerPosition = pointer;
+        PointerOutside = Math.Abs(target.X) > Constants.BOUNDS.X || Math.Abs(target.Y) > Constants.BOUNDS.Y;
+        repositionAbsolute();
+
+        var attempt = runner.Attempt;
+        attempt.CameraMode.Process(attempt, replayManager, camera, cursors[cursorIndex], offset, sensitivity);
     }
 
     public void UpdateAutoplayCursor(Vector2 position)

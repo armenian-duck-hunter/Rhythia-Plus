@@ -34,16 +34,28 @@ public partial class SettingsProfile
     public SettingsItem<bool> TabletInput { get; private set; }
 
     /// <summary>
-    /// 3 second countdown before a map starts, like multiplayer
+    /// Whether Sensitivity also applies to tablet input, otherwise the tablet maps 1:1
     /// </summary>
     [Order]
-    public SettingsItem<bool> Countdown { get; private set; }
+    public SettingsItem<bool> OverrideTabletSensitivity { get; private set; }
+
+    /// <summary>
+    /// Debug: draws the real pointer and where the game cursor is, to see if they're out of sync
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> ShowRealCursor { get; private set; }
 
     /// <summary>
     /// Toggles cursor drift
     /// </summary>
     [Order]
     public SettingsItem<bool> CursorDrift { get; private set; }
+
+    /// <summary>
+    /// 3 second countdown before a map starts, like multiplayer
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> Countdown { get; private set; }
 
     /// <summary>
     /// Approach rate of hit objects
@@ -210,6 +222,30 @@ public partial class SettingsProfile
     /// </summary>
     [Order]
     public SettingsItem<bool> UseCursorInMenus { get; private set; }
+
+    /// <summary>
+    /// Tints the cursor with this color
+    /// </summary>
+    [Order]
+    public SettingsItem<string> CursorColor { get; private set; }
+
+    /// <summary>
+    /// Overrides the skin's cursor image
+    /// </summary>
+    [Order]
+    public SettingsItem<string> CursorImage { get; private set; }
+
+    /// <summary>
+    /// With Tablet Input, shows a colored cursor at the real pointer while it's outside the play area
+    /// </summary>
+    [Order]
+    public SettingsItem<bool> OutsideCursor { get; private set; }
+
+    /// <summary>
+    /// Color of the outside play area cursor
+    /// </summary>
+    [Order]
+    public SettingsItem<string> OutsideCursorColor { get; private set; }
 
     /// <summary>
     /// Adjusts the easing when the HP Bar is updated
@@ -496,11 +532,20 @@ public partial class SettingsProfile
             Section = SettingsSection.Gameplay,
         };
 
-        Countdown = new(false)
+        ShowRealCursor = new(false)
         {
-            Id = "Countdown",
-            Title = "Countdown",
-            Description = "Counts down 3 seconds before a map starts, with the cursor free to move into place",
+            Id = "ShowRealCursor",
+            Title = "Show Real Cursor (Debug)",
+            Description =
+                "During gameplay, draws the real pointer (crosshair) and the game cursor (ring) with a line between them, plus the input numbers, to track down cursor desync",
+            Section = SettingsSection.Other,
+        };
+
+        OverrideTabletSensitivity = new(false)
+        {
+            Id = "OverrideTabletSensitivity",
+            Title = "Override Tablet Sensitivity",
+            Description = "Applies the Sensitivity multiplier to tablet input. Off, the tablet maps 1:1 and its speed comes from your tablet area",
             Section = SettingsSection.Gameplay,
         };
 
@@ -509,7 +554,7 @@ public partial class SettingsProfile
             Id = "TabletInput",
             Title = "Tablet Input",
             Description =
-                "For drawing tablets with absolute input off. Moves the cursor by how far the pen moves on screen instead of using raw device input, which can be jumpy on Linux",
+                "For drawing tablets with absolute input off. Maps the pen to the play area from where it starts, like osu!: the pointer can leave the area and come back without the cursor drifting. Speed: see Override Tablet Sensitivity",
             Section = SettingsSection.Gameplay,
         };
 
@@ -558,6 +603,14 @@ public partial class SettingsProfile
             Id = "CursorDrift",
             Title = "Cursor Drift",
             Description = "Toggles cursor drift",
+            Section = SettingsSection.Gameplay,
+        };
+
+        Countdown = new(false)
+        {
+            Id = "Countdown",
+            Title = "Countdown",
+            Description = "Counts down 3 seconds before a map starts, with the cursor free to move into place",
             Section = SettingsSection.Gameplay,
         };
 
@@ -698,6 +751,7 @@ public partial class SettingsProfile
                 [
                     "skin",
                     "void",
+                    "oled",
                     "grid",
                     "squircles",
                     "waves",
@@ -732,6 +786,7 @@ public partial class SettingsProfile
                 [
                     "skin",
                     "void",
+                    "oled",
                     "grid",
                     "squircles",
                     "waves",
@@ -776,7 +831,30 @@ public partial class SettingsProfile
                     SkinManager.Load();
                 }
             },
-            List = new("skin") { Values = ["skin", "default"] },
+            List = new("skin")
+            {
+                Values = ["skin", "default"],
+                // Listed after the colorsets, picking it opens the editor instead of selecting a value
+                Actions = [new("+ Create new...", () => ColorSetEditor.Open(null))],
+            },
+            Buttons =
+            [
+                new()
+                {
+                    Title = "Edit Selected",
+                    Description = "Edit the selected colorset's colors",
+                    OnPressed = () => ColorSetEditor.Open(NoteColors.Value),
+                },
+                new()
+                {
+                    Title = "Open Colorsets Folder",
+                    Description = "Open the folder custom colorsets are read from",
+                    OnPressed = () =>
+                    {
+                        OS.ShellOpen($"{Constants.USER_FOLDER}/colorsets");
+                    },
+                },
+            ],
         };
 
         NoteOpacity = new(1)
@@ -929,6 +1007,75 @@ public partial class SettingsProfile
             Title = "Use Cursor in Menus",
             Description = "Uses the skin's cursor instead of the native cursor",
             Section = SettingsSection.Visual,
+        };
+
+        CursorColor = new("ffffff")
+        {
+            Id = "CursorColor",
+            Title = "Cursor Color",
+            Description = "Tints the cursor and its trail, white shows the cursor as-is",
+            Section = SettingsSection.Visual,
+            Placeholder = "ffffff",
+            UpdateAction = (_, init) =>
+            {
+                if (!init)
+                {
+                    SkinManager.Load();
+                }
+            },
+        };
+
+        OutsideCursor = new(true)
+        {
+            Id = "OutsideCursor",
+            Title = "Outside Cursor",
+            Description =
+                "With Tablet Input, shows a colored copy of your cursor at the real pointer while it's outside the play area, so you can find your way back in",
+            Section = SettingsSection.Visual,
+        };
+
+        OutsideCursorColor = new("8b0000")
+        {
+            Id = "OutsideCursorColor",
+            Title = "Outside Cursor Color",
+            Description = "Color of the outside cursor (hex). Your cursor image is turned grayscale and colorized with it",
+            Section = SettingsSection.Visual,
+            Placeholder = "8b0000",
+            UpdateAction = (_, init) =>
+            {
+                if (!init)
+                {
+                    SkinManager.Load();
+                }
+            },
+        };
+
+        CursorImage = new("skin")
+        {
+            Id = "CursorImage",
+            Title = "Cursor Image",
+            Description = "Overrides the skin's cursor image, put png files in the user folder's cursors folder",
+            Section = SettingsSection.Visual,
+            UpdateAction = (_, init) =>
+            {
+                if (!init)
+                {
+                    SkinManager.Load();
+                }
+            },
+            List = new("skin") { Values = ["skin", "default"] },
+            Buttons =
+            [
+                new()
+                {
+                    Title = "Open Cursors Folder",
+                    Description = "Open the folder custom cursor images are read from",
+                    OnPressed = () =>
+                    {
+                        OS.ShellOpen($"{Constants.USER_FOLDER}/cursors");
+                    },
+                },
+            ],
         };
 
         HPLerpValue = new(60f)

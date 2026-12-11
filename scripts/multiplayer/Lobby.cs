@@ -111,12 +111,19 @@ public partial class Lobby : Node
     private static bool countdownSent = false;
     private static readonly HashSet<long> loaded_players = [];
 
-    // Cursor positions streamed during a match, for spectating
-    private const double cursor_interval = 1.0 / 30;
+    // Cursor positions streamed during a match, for spectating. Kept with arrival times because the
+    // spectator plays a beat behind the player and the cursor has to be delayed to match
+    private const double cursor_interval = 1.0 / 60;
+    private const int cursor_history_ms = 1500;
     private static double cursorTimer = 0;
-    private static readonly Dictionary<long, Vector2> cursors = [];
+    private static readonly Dictionary<long, Queue<(ulong Time, Vector2 Position)>> cursors = [];
     private static Vector2 spectateDisplay = Vector2.Zero;
-    private static ulong lastSpectateFrame = 0;
+
+    // Judgments streamed during a match: the real hit/miss of every note as it happens, so a
+    // spectator applies them as truth instead of judging notes against a laggy cursor
+    private const double judgment_interval = 1.0 / 60;
+    private static double judgmentTimer = 0;
+    private static readonly List<(int Index, byte Result)> pending_judgments = [];
 
     // Vote to skip: everyone still playing has to press space, then the host tells everyone to skip together.
     // Votes are tied to the note the skip lands on, so a vote from an earlier break can't skip a later one
@@ -213,6 +220,14 @@ public partial class Lobby : Node
         {
             cursorTimer = 0;
             sendCursor();
+        }
+
+        judgmentTimer += delta;
+
+        if (judgmentTimer >= judgment_interval)
+        {
+            judgmentTimer = 0;
+            sendJudgments();
         }
 
         statsTimer += delta;
@@ -1200,7 +1215,16 @@ public partial class Lobby : Node
 
         // The host can force start: anyone not ready still plays if they have the map, otherwise they sit it out
 
-        Instance.Rpc(MethodName.startMatch, ++matchCounter, current.MapName, current.MapHash, current.Speed, current.StartFrom, current.CameraMode, current.Mods);
+        Instance.Rpc(
+            MethodName.startMatch,
+            ++matchCounter,
+            current.MapName,
+            current.MapHash,
+            current.Speed,
+            current.StartFrom,
+            current.CameraMode,
+            current.Mods
+        );
 
         // Played items leave the queue, the next one comes up for after this match
         if (hostMode != QueueMode.HostOnly)
@@ -1239,6 +1263,7 @@ public partial class Lobby : Node
         matchStartedAt = Time.GetTicksMsec();
         countdownEndsAt = 0;
         cursors.Clear();
+        pending_judgments.Clear();
         SpectatedId = 0;
         skip_votes.Clear();
         localSkipVote = -1;
@@ -1285,7 +1310,8 @@ public partial class Lobby : Node
         double progress = attempt.Map.Length > 0 ? Math.Clamp(attempt.Progress / attempt.Map.Length, 0, 1) : 0;
 
         double pp = attempt.PP;
-        string key = $"{currentMatchId}|{attempt.Score}|{attempt.Combo}|{localMaxCombo}|{attempt.Misses}|{attempt.Alive}|{finished}|{progress:F2}|{pp:F1}";
+        string key =
+            $"{currentMatchId}|{attempt.Score}|{attempt.Combo}|{localMaxCombo}|{attempt.Misses}|{attempt.Alive}|{finished}|{progress:F2}|{pp:F1}";
 
         if (key == lastStatsKey)
             return;
@@ -1293,7 +1319,19 @@ public partial class Lobby : Node
         lastStatsKey = key;
 
         var method = finished ? MethodName.reportFinalStats : MethodName.reportStats;
-        Rpc(method, currentMatchId, attempt.Score, attempt.Combo, localMaxCombo, attempt.Misses, attempt.Accuracy, progress, attempt.Alive, finished, pp);
+        Rpc(
+            method,
+            currentMatchId,
+            attempt.Score,
+            attempt.Combo,
+            localMaxCombo,
+            attempt.Misses,
+            attempt.Accuracy,
+            progress,
+            attempt.Alive,
+            finished,
+            pp
+        );
 
         // Downloads wait until we're done playing, catch up on the next map now
         if (finished)
@@ -1471,7 +1509,82 @@ public partial class Lobby : Node
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
     private void reportCursor(float x, float y)
     {
-        cursors[Multiplayer.GetRemoteSenderId()] = new Vector2(x, y);
+        long sender = Multiplayer.GetRemoteSenderId();
+
+        if (!cursors.TryGetValue(sender, out var history))
+            cursors[sender] = history = new();
+
+        history.Enqueue((Time.GetTicksMsec(), new Vector2(x, y)));
+
+        ulong cutoff = Time.GetTicksMsec() - (ulong)cursor_history_ms;
+
+        while (history.Count > 2 && history.Peek().Time < cutoff)
+            history.Dequeue();
+    }
+
+    private void sendJudgments()
+    {
+        var local = LocalPlayer;
+
+        if (local == null || !local.Playing || pending_judgments.Count == 0)
+            return;
+
+        var hits = new List<int>();
+        var misses = new List<int>();
+
+        foreach (var (index, result) in pending_judgments)
+        {
+            if (result == 1)
+                hits.Add(index);
+            else
+                misses.Add(index);
+        }
+
+        pending_judgments.Clear();
+
+        Rpc(MethodName.reportJudgments, currentMatchId, hits.ToArray(), misses.ToArray());
+    }
+
+    /// <summary>
+    /// Remember a judgment from our own play until the next flush
+    /// </summary>
+    public static void QueueJudgment(int noteIndex, byte result)
+    {
+        pending_judgments.Add((noteIndex, result));
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.UnreliableOrdered)]
+    private void reportJudgments(long matchId, int[] hits, int[] misses)
+    {
+        // Late packets from a previous match shouldn't leak into this one
+        if (matchId != currentMatchId)
+            return;
+
+        // Everyone plays the same notes, so only the player we're watching matters: anyone else's
+        // judgments would just pile up and overwrite the ones we apply
+        long sender = Multiplayer.GetRemoteSenderId();
+
+        if (sender != SpectatedId)
+            return;
+
+        var attempt = Game.Attempt;
+
+        if (attempt == null || attempt.Map == null)
+            return;
+
+        attempt.RemoteJudgments ??= [];
+
+        foreach (int index in hits)
+        {
+            if (index >= 0 && index < attempt.Map.Notes.Length)
+                attempt.RemoteJudgments[index] = (sender, 1);
+        }
+
+        foreach (int index in misses)
+        {
+            if (index >= 0 && index < attempt.Map.Notes.Length)
+                attempt.RemoteJudgments[index] = (sender, 2);
+        }
     }
 
     /// <summary>
@@ -1498,26 +1611,79 @@ public partial class Lobby : Node
         index = index < 0 ? 0 : (index + direction + candidates.Count) % candidates.Count;
 
         // Jump straight to their cursor rather than sliding across from the last one
-        if (SpectatedId != candidates[index].Id && cursors.TryGetValue(candidates[index].Id, out var position))
+        if (SpectatedId != candidates[index].Id && tryGetDelayedCursor(candidates[index].Id, out var position))
             spectateDisplay = position;
 
         SpectatedId = candidates[index].Id;
     }
 
     /// <summary>
-    /// Smoothed cursor position of the spectated player (it arrives ~30 times a second)
+    /// Where the player's cursor was SPECTATE_DELAY ago, interpolated between samples, so it lines up
+    /// with the spectator's delayed playback instead of running ahead of it
+    /// </summary>
+    private static bool tryGetDelayedCursor(long id, out Vector2 position)
+    {
+        position = Vector2.Zero;
+
+        if (!cursors.TryGetValue(id, out var history) || history.Count == 0)
+            return false;
+
+        ulong now = Time.GetTicksMsec();
+        ulong target = now > (ulong)Constants.SPECTATE_DELAY ? now - (ulong)Constants.SPECTATE_DELAY : 0;
+
+        (ulong Time, Vector2 Position) before = default,
+            after = default;
+        bool hasBefore = false,
+            hasAfter = false;
+
+        foreach (var sample in history)
+        {
+            if (sample.Time <= target)
+            {
+                before = sample;
+                hasBefore = true;
+            }
+            else
+            {
+                after = sample;
+                hasAfter = true;
+                break;
+            }
+        }
+
+        if (!hasBefore)
+        {
+            // every sample is newer than the target: play back the oldest we have
+            position = history.Peek().Position;
+            return true;
+        }
+
+        if (!hasAfter)
+        {
+            position = before.Position;
+            return true;
+        }
+
+        float t = (float)((double)(target - before.Time) / (double)(after.Time - before.Time));
+        position = before.Position.Lerp(after.Position, Mathf.Clamp(t, 0f, 1f));
+        return true;
+    }
+
+    /// <summary>
+    /// Cursor position of the spectated player, played back a beat behind them so it lines up with the
+    /// spectator's delayed playback. The delayed lookup already interpolates between streamed samples,
+    /// so the result is smooth on its own: layering extra smoothing on top would only add lag and
+    /// low-pass fast cursor movement, shrinking a wide spin down into a small blob near the middle
     /// </summary>
     public static Vector2 SpectatedCursor()
     {
         if (SpectatedPlayer is not { Playing: true, Finished: false })
             CycleSpectate();
 
-        ulong now = Time.GetTicksMsec();
-        double dt = lastSpectateFrame == 0 ? 0 : (now - lastSpectateFrame) / 1000.0;
-        lastSpectateFrame = now;
-
-        if (cursors.TryGetValue(SpectatedId, out var target))
-            spectateDisplay = spectateDisplay.Lerp(target, (float)(1 - Math.Exp(-25 * dt)));
+        // Only move when there's a fresh sample; otherwise hold the last position so the cursor
+        // freezes instead of vanishing if the stream briefly stalls
+        if (tryGetDelayedCursor(SpectatedId, out var target))
+            spectateDisplay = target;
 
         return spectateDisplay;
     }

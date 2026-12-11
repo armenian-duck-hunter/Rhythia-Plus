@@ -12,6 +12,14 @@ public class Audio
         if (buffer == null || buffer.Length < 4)
         {
             FileAccess file = FileAccess.Open("res://sounds/quiet.mp3", FileAccess.ModeFlags.Read);
+
+            if (file == null)
+            {
+                // No fallback sound either; stay silent instead of throwing and taking the caller down with us
+                Logger.Error("Could not load res://sounds/quiet.mp3");
+                return null;
+            }
+
             byte[] quietBuffer = file.GetBuffer((long)file.GetLength());
 
             file.Close();

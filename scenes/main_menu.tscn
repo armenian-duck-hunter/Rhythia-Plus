@@ -536,7 +536,6 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_vanrq")
 text = "RELEASE NOTES"
 alignment = 0
 script = ExtResource("8_akqfu")
-Link = "https://github.com/Rhythia/Client/releases/tag/{0}"
 
 [node name="MarginContainer5" type="MarginContainer" parent="Menus/Home/Buttons" unique_id=2078578335]
 layout_mode = 2
@@ -554,6 +553,73 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_vanrq")
 text = "QUIT"
 alignment = 0
 script = ExtResource("9_yxnar")
+
+[node name="ModeSelect" type="Panel" parent="Menus"]
+visible = false
+modulate = Color(1, 1, 1, 0)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+theme_override_styles/panel = SubResource("StyleBoxEmpty_6pifw")
+
+[node name="Center" type="CenterContainer" parent="Menus/ModeSelect"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Card" type="VBoxContainer" parent="Menus/ModeSelect/Center"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Menus/ModeSelect/Center/Card"]
+layout_mode = 2
+theme = SubResource("Theme_m671i")
+theme_override_font_sizes/font_size = 36
+text = "PLAY"
+horizontal_alignment = 1
+
+[node name="Solo" type="Button" parent="Menus/ModeSelect/Center/Card"]
+custom_minimum_size = Vector2(320, 64)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme = SubResource("Theme_m671i")
+theme_override_font_sizes/font_size = 28
+theme_override_styles/normal = SubResource("StyleBoxFlat_764ux")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_b4jiv")
+theme_override_styles/hover = SubResource("StyleBoxFlat_vanrq")
+text = "SOLO"
+
+[node name="Multiplayer" type="Button" parent="Menus/ModeSelect/Center/Card"]
+custom_minimum_size = Vector2(320, 64)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme = SubResource("Theme_m671i")
+theme_override_font_sizes/font_size = 28
+theme_override_styles/normal = SubResource("StyleBoxFlat_764ux")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_b4jiv")
+theme_override_styles/hover = SubResource("StyleBoxFlat_vanrq")
+text = "MULTIPLAYER"
+
+[node name="Back" type="Button" parent="Menus/ModeSelect/Center/Card"]
+custom_minimum_size = Vector2(320, 48)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme = SubResource("Theme_m671i")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_764ux")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_b4jiv")
+theme_override_styles/hover = SubResource("StyleBoxFlat_vanrq")
+text = "BACK"
 
 [node name="Play" type="Panel" parent="Menus" unique_id=91213776]
 visible = false
@@ -1700,6 +1766,14 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 12
 
+[node name="OriginalTeam" type="RichTextLabel" parent="Menus/Extras/Contributors/ScrollContainer/VBoxContainer" unique_id=1907341162]
+layout_mode = 2
+mouse_filter = 1
+bbcode_enabled = true
+text = "[font_size=15][color=ffffff80](original team)"
+fit_content = true
+horizontal_alignment = 1
+
 [node name="nyuwaea" type="RichTextLabel" parent="Menus/Extras/Contributors/ScrollContainer/VBoxContainer" unique_id=424408434]
 modulate = Color(0.8156863, 0.7411765, 1, 1)
 layout_mode = 2
@@ -1806,6 +1880,38 @@ flat = true
 script = ExtResource("44_ybca7")
 Link = "https://soundcloud.com/jonvyost"
 
+[node name="PlusSpacer" type="RichTextLabel" parent="Menus/Extras/Contributors/ScrollContainer/VBoxContainer" unique_id=1907341163]
+layout_mode = 2
+mouse_filter = 1
+bbcode_enabled = true
+text = "[font_size=6] "
+fit_content = true
+horizontal_alignment = 1
+
+[node name="PlusTeam" type="RichTextLabel" parent="Menus/Extras/Contributors/ScrollContainer/VBoxContainer" unique_id=1907341164]
+layout_mode = 2
+mouse_filter = 1
+bbcode_enabled = true
+text = "[font_size=15][color=ffffff80]Rhythia+ team"
+fit_content = true
+horizontal_alignment = 1
+
+[node name="omov" type="RichTextLabel" parent="Menus/Extras/Contributors/ScrollContainer/VBoxContainer" unique_id=1907341165]
+layout_mode = 2
+mouse_filter = 1
+bbcode_enabled = true
+text = "[font_size=20][color=ffffff]o[/color][color=a855f7]m[/color][color=ffffff]o[/color][color=a855f7]v[/color]"
+fit_content = true
+horizontal_alignment = 1
+
+[node name="armanian-duck-hunter" type="RichTextLabel" parent="Menus/Extras/Contributors/ScrollContainer/VBoxContainer" unique_id=1907341166]
+layout_mode = 2
+mouse_filter = 1
+bbcode_enabled = true
+text = "[font_size=20]armanian-duck-hunter"
+fit_content = true
+horizontal_alignment = 1
+
 [node name="Outline" type="Panel" parent="Menus/Extras/Contributors" unique_id=239136532]
 material = SubResource("ShaderMaterial_yxnar")
 layout_mode = 1
@@ -1859,7 +1965,7 @@ grow_vertical = 2
 theme_override_fonts/normal_font = ExtResource("19_c6nra")
 theme_override_font_sizes/normal_font_size = 18
 bbcode_enabled = true
-text = "Rhythia [font_size=12][color=ffffffa0]{0}"
+text = "Rhythia+ [font_size=12][color=ffffffa0]{0}"
 shortcut_keys_enabled = false
 vertical_alignment = 1
 script = ExtResource("45_mb34c")

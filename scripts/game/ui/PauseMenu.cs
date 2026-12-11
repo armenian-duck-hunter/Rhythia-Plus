@@ -47,6 +47,9 @@ public partial class PauseMenu : Panel
         // Multiplayer keeps the map running behind the menu, so everyone stays in sync
         runner.Playing = attempt.Multiplayer || !Shown;
 
+        // While spectating, giving up just returns to the room instead of ending the play
+        quit.Text = runner.Spectating ? "RETURN TO ROOM" : "GIVE UP";
+
         SoundManager.Song.PitchScale = (float)attempt.Speed;
         SoundManager.Song.StreamPaused = !runner.Playing;
 
@@ -77,7 +80,8 @@ public partial class PauseMenu : Panel
 
             Input.MouseMode =
                 attempt.IsReplay && game.ReplayManager.ViewerVisible ? Input.MouseModeEnum.Visible
-                : attempt.Settings.AbsoluteInput || attempt.Settings.TabletInput ? Input.MouseModeEnum.ConfinedHidden
+                : attempt.Settings.TabletInput ? Input.MouseModeEnum.Hidden
+                : attempt.Settings.AbsoluteInput ? Input.MouseModeEnum.ConfinedHidden
                 : Input.MouseModeEnum.Captured;
         }
 

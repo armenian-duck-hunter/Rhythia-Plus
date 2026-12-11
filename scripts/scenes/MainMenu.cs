@@ -9,13 +9,14 @@ public partial class MainMenu : BaseScene
 
     public Panel HomeMenu;
     public Panel PlayMenu;
+    public Panel ModeSelectMenu;
     public MultiplayerMenu MultiplayerMenu;
     public PPProfilePanel PPPanel;
 
     /// <summary>
     /// A full screen panel (like your pp plays) is covering the menus, so they shouldn't take input
     /// </summary>
-    public static bool OverlayOpen => SceneManager.Scene is MainMenu menu && menu.PPPanel?.Shown == true;
+    public static bool OverlayOpen => ChangelogPanel.IsOpen || (SceneManager.Scene is MainMenu menu && menu.PPPanel?.Shown == true);
     private Button ppButton;
     public Panel TopBar;
     public JukeboxPanel Jukebox;
@@ -33,6 +34,7 @@ public partial class MainMenu : BaseScene
 
         HomeMenu = menuHolder.GetNode<Panel>("Home");
         PlayMenu = menuHolder.GetNode<Panel>("Play");
+        ModeSelectMenu = menuHolder.GetNode<Panel>("ModeSelect");
         LastMenu = HomeMenu;
 
         TopBar = GetNode<Panel>("TopBar");
@@ -46,17 +48,6 @@ public partial class MainMenu : BaseScene
         // Created in code, so FindChild in the wiring below (owned nodes only) won't see it. Wired up directly instead
         MultiplayerMenu = new MultiplayerMenu { Name = "Multiplayer" };
         menuHolder.AddChild(MultiplayerMenu);
-
-        var multiplayerButton = new Button
-        {
-            Name = "Multiplayer",
-            Text = "Multiplayer",
-            Flat = true,
-            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
-        };
-        multiplayerButton.AddThemeFontSizeOverride("font_size", 18);
-        multiplayerButton.Pressed += () => Transition(MultiplayerMenu);
-        topBarButtonsContainer.AddChild(multiplayerButton);
 
         // Total pp in the top right, opens your best plays
         PPPanel = new PPProfilePanel();
@@ -80,8 +71,12 @@ public partial class MainMenu : BaseScene
 
         Input.MouseMode = SettingsManager.Instance.Settings.UseCursorInMenus ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
 
-        List<Node> menuButtons = [];
-        menuButtons.AddRange(topBarButtonsContainer.GetChildren());
+        // Play opens the solo/multiplayer choice instead of a menu of its own
+        ModeSelectMenu.GetNode<Button>("Center/Card/Solo").Pressed += () => Transition(PlayMenu);
+        ModeSelectMenu.GetNode<Button>("Center/Card/Multiplayer").Pressed += () => Transition(MultiplayerMenu);
+        ModeSelectMenu.GetNode<Button>("Center/Card/Back").Pressed += () => Transition(HomeMenu);
+
+        List<Node> menuButtons = [.. topBarButtonsContainer.GetChildren()];
 
         foreach (var container in HomeMenu.GetNode("Buttons").GetChildren())
         {
@@ -90,6 +85,13 @@ public partial class MainMenu : BaseScene
 
         foreach (Button button in menuButtons.Cast<Button>())
         {
+            if (button.Name == "Play")
+            {
+                // Both the home and top bar play buttons open the solo/multiplayer choice
+                button.Pressed += () => Transition(ModeSelectMenu);
+                continue;
+            }
+
             var menu = (Panel)menuHolder.FindChild(button.Name, false);
 
             if (menu != null)
@@ -101,6 +103,9 @@ public partial class MainMenu : BaseScene
 
     public override void _Input(InputEvent @event)
     {
+        if (ChangelogPanel.IsOpen)
+            return;
+
         if (@event is InputEventMouseButton mouseButton && mouseButton.Pressed)
         {
             switch (mouseButton.ButtonIndex)
@@ -186,6 +191,10 @@ public partial class MainMenu : BaseScene
             Lobby.RefreshRoom();
         }
 
+        // Patch notes for a new version, once
+        if (!Lobby.InRoom)
+            Callable.From(ChangelogPanel.ShowIfUnread).CallDeferred();
+
         if (SettingsManager.Instance.Settings.AutoplayJukebox.Value && !SoundManager.Song.Playing && SoundManager.Map != null)
         {
             SoundManager.PlayJukebox(SoundManager.JukeboxIndex);
@@ -210,8 +219,16 @@ public partial class MainMenu : BaseScene
         LastMenu = CurrentMenu;
         CurrentMenu = menu;
 
-        topBarButtonsContainer.GetNode<Button>(new(LastMenu.Name)).Disabled = false;
-        topBarButtonsContainer.GetNode<Button>(new(CurrentMenu.Name)).Disabled = true;
+        // Grey out the top bar button of the menu we're on, if it has one
+        if (topBarButtonsContainer.HasNode(new(LastMenu.Name)))
+        {
+            topBarButtonsContainer.GetNode<Button>(new(LastMenu.Name)).Disabled = false;
+        }
+
+        if (topBarButtonsContainer.HasNode(new(CurrentMenu.Name)))
+        {
+            topBarButtonsContainer.GetNode<Button>(new(CurrentMenu.Name)).Disabled = true;
+        }
 
         double tweenTime = instant ? 0 : 0.15;
 

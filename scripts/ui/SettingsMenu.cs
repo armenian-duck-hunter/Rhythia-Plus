@@ -184,20 +184,37 @@ public partial class SettingsMenu : ColorRect
                     panel.AddChild(optionButton);
                 }
 
-                if (setting.Type == typeof(Variant))
+                // Any setting can have buttons (e.g. Open Folder, Edit Selected), not just button-only ones
+                if (setting.Buttons?.Count > 0)
                 {
-                    var item = setting as SettingsItem<Variant>;
-                    if (item?.Buttons != null)
-                    {
-                        HBoxContainer hbox = buttonHboxTemplate.Duplicate() as HBoxContainer;
-                        panel.AddChild(hbox);
+                    HBoxContainer hbox = buttonHboxTemplate.Duplicate() as HBoxContainer;
+                    panel.AddChild(hbox);
 
-                        foreach (var settingButton in item.Buttons)
-                        {
-                            Button button = buttonTemplate.Duplicate() as Button;
-                            setupButton(settingButton, button);
-                            hbox.AddChild(button);
-                        }
+                    // Alongside a control (dropdown, slider, toggle, text box) the buttons sit to its left instead
+                    // of on top of it, right aligned and sized to their text
+                    bool hasControl = setting.Type == typeof(bool) || setting.Slider != null || setting.Type == typeof(string);
+
+                    if (hasControl)
+                    {
+                        hbox.AnchorLeft = 0.35f;
+                        hbox.AnchorRight = 0.8f;
+                        hbox.AnchorBottom = 1;
+                        hbox.OffsetLeft = 0;
+                        hbox.OffsetRight = -4;
+                        hbox.OffsetTop = 4;
+                        hbox.OffsetBottom = -4;
+                        hbox.Alignment = BoxContainer.AlignmentMode.End;
+                    }
+
+                    foreach (var settingButton in setting.Buttons)
+                    {
+                        Button button = buttonTemplate.Duplicate() as Button;
+                        setupButton(settingButton, button);
+
+                        if (hasControl)
+                            button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
+
+                        hbox.AddChild(button);
                     }
                 }
 
@@ -232,7 +249,8 @@ public partial class SettingsMenu : ColorRect
                     }
                     break;
                 case Key.Escape:
-                    if (Shown)
+                    // The colorset editor closes on its own first
+                    if (Shown && !ColorSetEditor.IsOpen)
                     {
                         ShowMenu(false);
                         GetViewport().SetInputAsHandled();
@@ -251,6 +269,13 @@ public partial class SettingsMenu : ColorRect
 
         if (Shown)
         {
+            // Pick up skins, colorsets and cursors added (or removed) while the game was running
+            SettingsManager.RefreshUserContent();
+            var settings = SettingsManager.Instance.Settings;
+            RefreshList(settings.Skin);
+            RefreshList(settings.NoteColors);
+            RefreshList(settings.CursorImage);
+
             Visible = true;
             holder.OffsetTop = 25;
             holder.OffsetBottom = 25;
@@ -449,17 +474,49 @@ public partial class SettingsMenu : ColorRect
         }
     }
 
-    private static void setupList(ISettingsItem setting, OptionButton optionButton)
+    private static void fillList(ISettingsItem setting, OptionButton optionButton)
     {
+        optionButton.Clear();
+
         foreach (Variant item in setting.List.Values)
         {
             optionButton.AddItem((string)item);
         }
 
+        if (setting.List.Actions.Count > 0)
+        {
+            optionButton.AddSeparator();
+
+            foreach (var action in setting.List.Actions)
+                optionButton.AddItem(action.Title);
+        }
+    }
+
+    private static int listIndex(ISettingsItem setting) =>
+        Math.Max(0, setting.List.Values.Select(v => (string)v).ToList().IndexOf((string)setting.List.SelectedValue));
+
+    private static void setupList(ISettingsItem setting, OptionButton optionButton)
+    {
+        fillList(setting, optionButton);
+
         optionButton.ItemSelected += (id) =>
         {
+            var values = setting.List.Values;
+
+            // Past the values (and the separator) are actions: run it and keep the current choice selected
+            if (id >= values.Count)
+            {
+                int action = (int)id - values.Count - 1;
+                optionButton.Selected = listIndex(setting);
+
+                if (action >= 0 && action < setting.List.Actions.Count)
+                    setting.List.Actions[action].OnSelected?.Invoke();
+
+                return;
+            }
+
             string oldVal = (string)setting.GetVariant();
-            string newVal = (string)setting.List.Values[(int)id];
+            string newVal = (string)values[(int)id];
 
             if (oldVal != newVal)
             {
@@ -520,12 +577,11 @@ public partial class SettingsMenu : ColorRect
 
     public void RefreshList(ISettingsItem setting)
     {
-        OptionButton optionButton = settingPanels[setting.Id].GetNode<OptionButton>("OptionButton");
-        optionButton.Clear();
+        if (!settingPanels.TryGetValue(setting.Id, out Panel panel))
+            return;
 
-        foreach (Variant item in setting.List.Values)
-        {
-            optionButton.AddItem(item.AsString());
-        }
+        OptionButton optionButton = panel.GetNode<OptionButton>("OptionButton");
+        fillList(setting, optionButton);
+        optionButton.Selected = listIndex(setting);
     }
 }

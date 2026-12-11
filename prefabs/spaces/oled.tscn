@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/spaces/Oled.cs" id="1_oled"]
+
+[sub_resource type="Environment" id="Environment_oled"]
+resource_local_to_scene = true
+background_mode = 1
+background_color = Color(0, 0, 0, 1)
+ambient_light_source = 1
+reflected_light_source = 1
+tonemap_mode = 0
+
+[node name="Oled" type="Node3D"]
+script = ExtResource("1_oled")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_oled")

@@ -200,7 +200,7 @@ public partial class ReplayManager : Node
 
     public override void _Process(double delta)
     {
-        if (!Runner.Attempt.IsReplay || !Runner.Playing)
+        if (Runner?.Attempt is null || !Runner.Attempt.IsReplay || !Runner.Playing)
             return;
 
         if (!seekerHovered)

@@ -67,6 +67,43 @@ public partial class Note(int index, int millisecond, float x, float y) : IHitOb
         bool late = isPastWindow(runner, HitWindow);
         float replayLateness = attempt.IsReplay && attempt.Replays.Length == 1 ? attempt.Replays[0].Notes[Index] : 0;
 
+        // Spectating: the watched player's real judgments stream in and are the truth. Our playback
+        // trails theirs (see Runner.GiveUp), so the judgment is usually here before this note needs
+        // judging; only guess from the cursor when one never arrives (lost packet)
+        if (runner.Spectating)
+        {
+            byte remote = 0;
+
+            if (
+                attempt.RemoteJudgments != null
+                && attempt.RemoteJudgments.TryGetValue(Index, out var judgment)
+                && judgment.Sender == Lobby.SpectatedId
+            )
+            {
+                remote = judgment.Result;
+            }
+
+            if (remote == 1)
+            {
+                Hit(runner);
+            }
+            else if (remote == 2)
+            {
+                // their client calls a note missed once the window runs out; match that timing
+                if (late)
+                    Miss(runner);
+            }
+            else if (late)
+            {
+                if (CheckHitResult(attempt) == HitResult.Hit)
+                    Hit(runner);
+                else
+                    Miss(runner);
+            }
+
+            return;
+        }
+
         if (late && (!attempt.IsReplay || replayLateness == -1))
         {
             Miss(runner);

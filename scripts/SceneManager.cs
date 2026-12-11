@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -72,7 +73,16 @@ public partial class SceneManager : Node
                 activeScenePath = path;
                 Scene = newScene;
 
-                addScene(newScene);
+                try
+                {
+                    addScene(newScene);
+                }
+                catch (Exception exception)
+                {
+                    // A scene that throws while loading would otherwise leave its black transition
+                    // rect stuck on screen with nothing to fade it out
+                    Logger.Error(exception);
+                }
 
                 newScene.Transition.SelfModulate = Color.FromHtml("ffffffff");
                 Instance

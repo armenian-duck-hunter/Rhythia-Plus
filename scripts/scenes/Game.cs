@@ -35,10 +35,10 @@ public partial class Game : BaseScene
     /// </summary>
     private const double max_relative_step = 1.0;
 
-    /// <summary>
-    /// Last pointer position for tablet input, null until the next event after a (re)start or refocus
-    /// </summary>
-    private Vector2? lastPointerPosition = null;
+    // For the Show Real Cursor debug overlay
+    public Vector2 DebugPointer { get; private set; } = Vector2.Zero;
+    public Vector2 DebugRelative { get; private set; } = Vector2.Zero;
+    public int DebugPointerEvents { get; set; } = 0;
 
     public override void _Ready()
     {
@@ -56,6 +56,8 @@ public partial class Game : BaseScene
         hud.AddChild(new MatchCountdown { Name = "MatchCountdown" });
         hud.AddChild(new FailTint { Name = "FailTint" });
         AddChild(new SpectatorOverlay());
+        AddChild(new OutsideCursor());
+        AddChild(new RealCursorDebug());
 
         if (CursorManager == null)
             Logger.Error("No CursorManager found!");
@@ -64,11 +66,12 @@ public partial class Game : BaseScene
 
         PlayerInputController.OnMouseMove += (relative, absolute) =>
         {
-            if (!Runner.Playing || Attempt.IsReplay || Attempt.Modifiers.Exists(mod => mod is AutoplayModifier))
-                return;
+            // Recorded before anything can ignore the event, so the debug overlay shows what really arrived
+            DebugPointer = absolute;
+            DebugRelative = relative;
+            DebugPointerEvents++;
 
-            // In multiplayer the map runs on behind the pause menu, and spectators follow someone else's cursor
-            if (Runner.Spectating || (Attempt.Multiplayer && Menu.Shown))
+            if (!takesCursorInput())
                 return;
 
             if (Attempt.Settings.AbsoluteInput)
@@ -85,11 +88,14 @@ public partial class Game : BaseScene
             {
                 if (Attempt.Settings.TabletInput)
                 {
-                    // Measure movement from the pointer's screen position. Raw tablet input through XWayland can
-                    // switch between screen pixels and device units mid-game, the pointer position stays consistent
-                    Vector2? last = lastPointerPosition;
-                    lastPointerPosition = absolute;
-                    relative = last is Vector2 previous ? absolute - previous : Vector2.Zero;
+                    // On Hyprland the cursor is read from the compositor every frame instead (see _Process), the pen
+                    // events XWayland hands us are squeezed
+                    if (HyprlandCursor.Available)
+                        return;
+
+                    CursorManager.UpdateCursorMapped(absolute);
+                    Attempt.DistanceMM += relative.Length() / Attempt.Settings.Sensitivity / 57.5;
+                    return;
                 }
 
                 // Tablets through XWayland sometimes report one huge bogus jump, at the start of a map or when
@@ -202,14 +208,13 @@ public partial class Game : BaseScene
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
 
         MenuCursor.Instance.UpdateVisible(false, false);
-        SceneManager.Space.UpdateState(true);
-        SceneManager.Space.UpdateMap(Attempt.Map);
+        SceneManager.Space?.UpdateState(true);
+        SceneManager.Space?.UpdateMap(Attempt.Map);
 
         var focused = SceneManager.Root.GetViewport().GuiGetFocusOwner();
         focused?.ReleaseFocus();
 
         Input.MouseMode = gameplayMouseMode();
-        lastPointerPosition = null;
         Input.UseAccumulatedInput = false;
 
         Runner.Attempt = Attempt;
@@ -237,6 +242,22 @@ public partial class Game : BaseScene
 
         Runner.Play();
         StartQueued = false;
+
+        // Tablet: start the cursor under the pointer rather than in the middle, so it doesn't jump on the first move
+        if (Attempt.Settings.TabletInput && !Attempt.IsReplay)
+            Callable
+                .From(() =>
+                {
+                    if (!Runner.Playing || Attempt.IsReplay)
+                        return;
+
+                    HyprlandCursor.RefreshWindow();
+                    lastHyprlandCursor = null;
+
+                    var pointer = HyprlandCursor.Get(GetViewport().GetVisibleRect().Size) ?? GetViewport().GetMousePosition();
+                    CursorManager.UpdateCursorMapped(pointer);
+                })
+                .CallDeferred();
 
         // Waits at the start until every player has loaded, then counts down together
         if (Attempt.Multiplayer)
@@ -271,8 +292,8 @@ public partial class Game : BaseScene
 
     private Input.MouseModeEnum gameplayMouseMode() =>
         Attempt.Settings.AbsoluteInput || Attempt.IsReplay ? Input.MouseModeEnum.Visible
-        // Tablet input reads the pointer's position, so keep it inside the window instead of locking it
-        : Attempt.Settings.TabletInput ? Input.MouseModeEnum.ConfinedHidden
+        // Tablet input maps the pointer's position from an anchor, so it can roam freely (hidden, not locked)
+        : Attempt.Settings.TabletInput ? Input.MouseModeEnum.Hidden
         : Input.MouseModeEnum.Captured;
 
     /// <summary>
@@ -284,7 +305,6 @@ public partial class Game : BaseScene
             return;
 
         Input.MouseMode = Input.MouseModeEnum.Visible;
-        lastPointerPosition = null;
 
         // Drop any overshoot past the edge so the cursor responds right away from where it is
         Attempt.RawCursorPosition = Attempt.CursorPosition;
@@ -298,11 +318,45 @@ public partial class Game : BaseScene
         _ = ToastNotification.Notify("Cursor regrabbed");
     }
 
+    private bool takesCursorInput()
+    {
+        if (!Runner.Playing || Attempt.IsReplay || Attempt.Modifiers.Exists(mod => mod is AutoplayModifier))
+            return false;
+
+        // In multiplayer the map runs on behind the pause menu, and spectators follow someone else's cursor
+        return !(Runner.Spectating || (Attempt.Multiplayer && Menu.Shown));
+    }
+
+    private Vector2? lastHyprlandCursor = null;
+
+    public override void _Process(double delta)
+    {
+        // Tablet Input on Hyprland: the game doesn't touch the pen at all, it just puts the cursor wherever the real
+        // desktop cursor is (which OpenTabletDriver controls)
+        if (Attempt == null || !Attempt.Settings.TabletInput || Attempt.Settings.AbsoluteInput || !HyprlandCursor.Available)
+            return;
+
+        if (!takesCursorInput())
+            return;
+
+        var pointer = HyprlandCursor.Get(GetViewport().GetVisibleRect().Size);
+
+        if (pointer is not Vector2 position || position == lastHyprlandCursor)
+            return;
+
+        if (lastHyprlandCursor is Vector2 last)
+            Attempt.DistanceMM += (position - last).Length() / 57.5;
+
+        lastHyprlandCursor = position;
+        DebugPointer = position;
+        CursorManager.UpdateCursorMapped(position);
+    }
+
     public override void _Notification(int what)
     {
-        // The pen may have moved while we were away, don't count that as one big movement
+        // The window may have moved or changed monitor while we were away
         if (what == NotificationApplicationFocusIn)
-            lastPointerPosition = null;
+            HyprlandCursor.RefreshWindow();
     }
 
     public static void Play(

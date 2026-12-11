@@ -26,6 +26,12 @@ public partial class Attempt : RefCounted
     /// </summary>
     public bool Multiplayer = false;
 
+    /// <summary>
+    /// Judgments streamed from the player we're watching, applied as truth instead of guessing from
+    /// a laggy cursor. Note index -> (sender peer, 1 = hit, 2 = miss)
+    /// </summary>
+    public Dictionary<int, (long Sender, byte Result)> RemoteJudgments;
+
     // Performance points
     /// <summary>
     /// Star rating at 1x, see <see cref="StarsAtSpeed"/> for this play's speed

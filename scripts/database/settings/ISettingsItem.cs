@@ -24,6 +24,8 @@ public interface ISettingsItem
 
     ISettingsList List { get; }
 
+    List<SettingsButton> Buttons { get; }
+
     SettingsSlider Slider { get; }
 
     SettingsSection Section { get; }

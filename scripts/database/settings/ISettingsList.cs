@@ -8,4 +8,6 @@ public interface ISettingsList
     Variant SelectedValue { get; set; }
 
     IList<Variant> Values { get; }
+
+    IReadOnlyList<SettingsListAction> Actions { get; }
 }

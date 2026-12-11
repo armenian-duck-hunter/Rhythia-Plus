@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -48,6 +49,33 @@ public partial class SettingsManager : Node
         SkinManager.Save();
     }
 
+    /// <summary>
+    /// Fill the skin, colorset and cursor dropdowns from the user folder. Run on load and whenever the settings
+    /// menu opens, so files added (or removed) while the game is running show up
+    /// </summary>
+    public static void RefreshUserContent()
+    {
+        var settings = Instance.Settings;
+        string cursorsFolder = $"{Constants.USER_FOLDER}/cursors";
+        Directory.CreateDirectory(cursorsFolder);
+        Directory.CreateDirectory($"{Constants.USER_FOLDER}/colorsets");
+
+        sync(settings.Skin, Directory.GetDirectories($"{Constants.USER_FOLDER}/skins"));
+        sync(settings.NoteColors, Directory.GetFiles($"{Constants.USER_FOLDER}/colorsets", "*.txt"));
+        sync(settings.CursorImage, Directory.GetFiles(cursorsFolder, "*.png"));
+
+        static void sync(SettingsItem<string> setting, IEnumerable<string> paths)
+        {
+            var names = paths.Select(path => path.GetFile().GetBaseName()).Order().ToList();
+
+            // Keep the built in entries ("skin", "default"), the current choice, and whatever's on disk
+            setting.List.Values =
+            [
+                .. setting.List.Values.Where(value => value == "skin" || value == "default" || value == setting.Value).Concat(names).Distinct(),
+            ];
+        }
+    }
+
     public static void Load(string profile = null)
     {
         profile ??= GetCurrentProfile();
@@ -70,21 +98,7 @@ public partial class SettingsManager : Node
             ToastNotification.Notify($"Could not find skin {Instance.Settings.Skin.Value}", 1);
         }
 
-        static void addUserContentToSettingsList(SettingsItem<string> settingsItem, IEnumerable<string> options)
-        {
-            foreach (string option in options)
-            {
-                string name = option.GetFile().GetBaseName();
-
-                if (settingsItem.List.Values.IndexOf(name) == -1)
-                {
-                    settingsItem.List.Values.Add(name);
-                }
-            }
-        }
-
-        addUserContentToSettingsList(Instance.Settings.Skin, Directory.GetDirectories($"{Constants.USER_FOLDER}/skins"));
-        addUserContentToSettingsList(Instance.Settings.NoteColors, Directory.GetFiles($"{Constants.USER_FOLDER}/colorsets"));
+        RefreshUserContent();
 
         Logger.Log($"Loaded settings {profile}");
 

@@ -40,7 +40,8 @@ public partial class PlaytestOverlay : Panel
         {
             Input.MouseMode =
                 Attempt.IsReplay && ReplayManager.ViewerVisible ? Input.MouseModeEnum.Visible
-                : Attempt.Settings.AbsoluteInput || Attempt.Settings.TabletInput ? Input.MouseModeEnum.ConfinedHidden
+                : Attempt.Settings.TabletInput ? Input.MouseModeEnum.Hidden
+                : Attempt.Settings.AbsoluteInput ? Input.MouseModeEnum.ConfinedHidden
                 : Input.MouseModeEnum.Captured;
         }
 

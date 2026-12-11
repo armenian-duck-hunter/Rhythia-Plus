@@ -30,8 +30,10 @@ public partial class TrailRenderer : Node
 
     public override void _Process(double delta)
     {
-        if (!runner.Attempt.Settings.CursorTrail || !runner.Playing)
+        // The game scene can exist half-loaded (a throwing Load leaves Attempt unset), don't chase nulls every frame
+        if (runner?.Attempt is null || !runner.Playing || !runner.Attempt.Settings.CursorTrail)
             return;
+
         updateCursorTrail(delta);
     }
 

@@ -87,6 +87,9 @@ public partial class MapList : Panel, ISkinnable
     private TextureRect scrollBarBackgroundTop;
     private TextureRect scrollBarBackgroundMiddle;
     private TextureRect scrollBarBackgroundBottom;
+    private Control scrollBarHitbox;
+    private float scrollBarHeight = 0;
+    private bool scrollBarDragging = false;
 
     private readonly PackedScene mapButtonContainerTemplate = ResourceLoader.Load<PackedScene>("res://prefabs/map_button_container.tscn");
     private readonly PackedScene mapButtonWideTemplate = ResourceLoader.Load<PackedScene>("res://prefabs/map_button_wide.tscn");
@@ -120,6 +123,14 @@ public partial class MapList : Panel, ISkinnable
         scrollBarBackgroundTop = scrollBarBackground.GetNode<TextureRect>("Top");
         scrollBarBackgroundMiddle = scrollBarBackground.GetNode<TextureRect>("Middle");
         scrollBarBackgroundBottom = scrollBarBackground.GetNode<TextureRect>("Bottom");
+
+        // Invisible, wider than the visible track, so the thumb is easy to grab even when tiny
+        scrollBarHitbox = new Control { MouseFilter = Control.MouseFilterEnum.Stop, MouseDefaultCursorShape = Control.CursorShape.Vsplit };
+        scrollBarHitbox.AnchorLeft = 1;
+        scrollBarHitbox.AnchorRight = 1;
+        scrollBarHitbox.OffsetLeft = -16;
+        scrollBarHitbox.OffsetRight = 4;
+        scrollBar.AddChild(scrollBarHitbox);
 
         // Restore the last sort before anything sorts, then remember changes across launches
         loadSortSettings();
@@ -228,6 +239,17 @@ public partial class MapList : Panel, ISkinnable
             );
             TargetScroll = Mathf.Lerp(TargetScroll, ScrollLength * Math.Clamp(t, 0, 1), Math.Min(1, 24 * delta));
         }
+        else if (DragScroll && scrollBarDragging)
+        {
+            // Dragging the thumb: track the mouse directly instead of flinging the list
+            float t = Mathf.InverseLerp(
+                Position.Y + scrollBarHeight / 2,
+                Position.Y + Size.Y - scrollBarHeight / 2,
+                GetViewport().GetMousePosition().Y
+            );
+            TargetScroll = ScrollLength * Math.Clamp(t, 0, 1);
+            ScrollMomentum = 0;
+        }
         else
         {
             TargetScroll = Math.Clamp(TargetScroll + ScrollMomentum * delta, 0, ScrollLength) + scrollElasticOffset;
@@ -237,6 +259,17 @@ public partial class MapList : Panel, ISkinnable
 
         scrollBarMain.AnchorTop = (float)Math.Max(0, (TargetScroll - scrollElasticOffset) / (ScrollLength + Size.Y));
         scrollBarMain.AnchorBottom = (float)Math.Min(1, scrollBarMain.AnchorTop + Size.Y / (ScrollLength + Size.Y));
+
+        // Keep the thumb at least grabbable when there are lots of maps: a few pixels tall would be
+        // impossible to click. Invisible hitboxes extend past the thumb for a comfortable grab area
+        scrollBarHeight = Size.Y;
+        float thumbSize = (float)(scrollBarMain.AnchorBottom - scrollBarMain.AnchorTop) * scrollBarHeight;
+        float hitBoxTop = scrollBarMain.AnchorTop * scrollBarHeight - Math.Max(0, (20 - thumbSize) / 2);
+        float hitBoxHeight = Math.Max(thumbSize, Math.Min(20, scrollBarHeight));
+
+        scrollBarHitbox.OffsetTop = hitBoxTop;
+        scrollBarHitbox.OffsetBottom = hitBoxTop + hitBoxHeight;
+        scrollBarHitbox.MouseFilter = ScrollLength > 0 ? Control.MouseFilterEnum.Stop : Control.MouseFilterEnum.Ignore;
 
         HBoxContainer lastContainer = null;
         List<HBoxContainer> drawnContainers = [];
@@ -363,7 +396,11 @@ public partial class MapList : Panel, ISkinnable
             top += (upOffset - downOffset) / 2;
             upOffset += sizeOffset;
 
-            container.ZIndex = index == 0 || index == Math.Ceiling(Maps.Count / (float)buttonsPerContainer) - 1 ? 1 : 0;
+            // ZIndex 1 would draw the first/last rows over full screen overlays like the pp panel
+            container.ZIndex =
+                MainMenu.OverlayOpen ? 0
+                : index == 0 || index == Math.Ceiling(Maps.Count / (float)buttonsPerContainer) - 1 ? 1
+                : 0;
             container.Position = new(container.Position.X, top);
             container.OffsetBottom = container.OffsetTop;
             container.OffsetLeft = 0;
@@ -407,11 +444,35 @@ public partial class MapList : Panel, ISkinnable
         }
     }
 
+    /// <summary>
+    /// Whether a mouse press landed on the scrollbar's (generous) grab area
+    /// </summary>
+    private bool IsScrollBarThumbHit(Vector2 localPos)
+    {
+        return new Rect2(-16, scrollBarHitbox.OffsetTop, 20, scrollBarHitbox.Size.Y).HasPoint(localPos);
+    }
+
+    /// <summary>
+    /// Jumps the list to wherever the mouse is on the scrollbar
+    /// </summary>
+    private void ScrollToMouse()
+    {
+        float t = Mathf.InverseLerp(Position.Y + scrollBarHeight / 2, Position.Y + Size.Y - scrollBarHeight / 2, GetViewport().GetMousePosition().Y);
+        TargetScroll = ScrollLength * Math.Clamp(t, 0, 1);
+        ScrollMomentum = 0;
+        Scroll = TargetScroll;
+    }
+
     public override void _UnhandledInput(InputEvent @event)
     {
         // Don't react underneath the pp panel (scrolling, shortcuts, typing into search)
         if (MainMenu.OverlayOpen)
             return;
+
+        if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false })
+        {
+            scrollBarDragging = false;
+        }
 
         if (@event is InputEventMouseButton mouseButton && !mouseButton.CtrlPressed && !mouseButton.AltPressed && !mouseButton.ShiftPressed)
         {
@@ -419,8 +480,17 @@ public partial class MapList : Panel, ISkinnable
             {
                 case MouseButton.Left:
                     DragScroll = mouseButton.Pressed;
-                    if (DragScroll)
+
+                    if (mouseButton.Pressed)
                     {
+                        // Grabbing the scrollbar thumb directly drags it, instead of the whole list
+                        // scrolling from wherever the mouse happens to be
+                        scrollBarDragging = IsScrollBarThumbHit(mouseButton.GetPosition());
+                        ScrollMomentum = 0;
+
+                        if (scrollBarDragging)
+                            ScrollToMouse();
+
                         dragDistance = 0;
                     }
                     break;
