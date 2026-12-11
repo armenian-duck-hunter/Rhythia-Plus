@@ -1,30 +1,27 @@
 <p align="center">
-  <img src="https://github.com/Rhythia/Client/blob/master/textures/RhythiaSquircle.png?raw=true" alt="Rhythia" width="400"/>
+  <img src="textures/RhythiaSquircle.png" alt="Rhythia+" width="400"/>
 </p>
 
-<h3 align="center">A free-to-play rhythm game where you move your mouse across a 3×3 grid.</h3>
+<h3 align="center">Rhythia+ is a free rhythm game where you move your mouse across a 3×3 grid, now with multiplayer and pp.</h3>
 
 <p align="center">
-  <a href="https://discord.gg/rhythia"><img src="https://img.shields.io/discord/1064060807320702996?label=Discord&logo=discord&logoColor=white&color=5865F2" alt="Discord"></a>
-  <a href="https://godotengine.org/download"><img src="https://img.shields.io/badge/Godot-4.7-%23478CBF?logo=godot-engine&logoColor=white" alt="Godot 4.7">
+  <a href="https://github.com/armanian-duck-hunter/Rhythia-Plus/releases/latest"><img src="https://img.shields.io/github/v/release/armanian-duck-hunter/Rhythia-Plus?label=Release&color=ff2a4a" alt="Latest release"></a>
+  <a href="https://godotengine.org/download"><img src="https://img.shields.io/badge/Godot-4.7-%23478CBF?logo=godot-engine&logoColor=white" alt="Godot 4.7"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue" alt="AGPL-3.0"></a>
 </p>
 
 ---
 
-> *"Rhyt-Rhythmia"*
-> — Edward "BTMC" Ling, 2024
-
 > [!CAUTION]
-> **Rhythia is NOT affiliated with CAPO Games, Steam Rhythia, or rhythia.com in any way.** We cannot provide support or assistance for any issues related to those platforms. Please ensure you are downloading the correct client from the links below. We do, however, support any modification of our logos and content in the client source under our [license](LICENSE).
+> **Rhythia+ is an unofficial community fork. It is NOT affiliated with or endorsed by Rhythia, CAPO Games, Steam Rhythia, or rhythia.com.** Please don't ask any of them for help with Rhythia+. Report Rhythia+ problems on this repository's [issues page](https://github.com/armanian-duck-hunter/Rhythia-Plus/issues) instead.
 
 ---
 
 ## Table of Contents
 
 - [About](#about)
+- [What's New in Rhythia+](#whats-new-in-rhythia)
 - [Downloading the Game](#downloading-the-game)
-  - [Rewrite (Current)](#rewrite-current-maintained-client)
-  - [Nightly (Legacy)](#nightly-legacy)
 - [Installation](#installation)
   - [Windows](#windows)
   - [Linux](#linux)
@@ -32,56 +29,45 @@
 - [User Folder](#user-folder)
 - [Getting Maps](#getting-maps)
 - [Development](#development)
-  - [Prerequisites](#prerequisites)
-  - [Project Structure](#project-structure)
 - [Contributing](#contributing)
+- [License and Credits](#license-and-credits)
 
 ---
 
 ## About
 
-**Rhythia** (formerly *Sound Space Plus*) is a free and open-source rhythm game built with **Godot 4.7** and **C#**.
+**Rhythia+** is a free and open-source rhythm game built with **Godot 4.7** and **C#**. It's a modified version of the [Rhythia client](https://github.com/Rhythia/Client) (formerly *Sound Space Plus*), and it adds multiplayer, performance points and more on top of it.
+
+---
+
+## What's New in Rhythia+
+
+- **Multiplayer:** host or join rooms directly by IP, no server needed. Maps you're missing are sent to you automatically. The lobby is osu!-style, with queue modes, a synced countdown, a live leaderboard, spectating and vote to skip.
+- **Performance Points:** every pass earns pp toward an osu!-style weighted total. Star ratings appear in song select, in rooms and in game, and you can browse your best plays along with their replays.
+- **Tablet support:** the cursor follows your pen inside the play area, and an outside cursor shows where your pen is when it leaves.
+- **Customization:** a note colorset editor, custom cursors, and a pitch-black OLED game space.
+- **Song select:** sort by last played or by star rating. Your sort choice is remembered between sessions.
+
+You can read the full patch notes in game from **Release Notes** on the main menu.
 
 ---
 
 ## Downloading the Game
 
-There are currently two builds of the game available.
-
 > [!IMPORTANT]
-> **Do not** clone this repository to play the game. Use the download links below instead.
+> **Don't** clone this repository to play the game. Use the download links below instead.
 
-### Rewrite (Current Maintained Client)
+You can find every version on the [releases page](https://github.com/armanian-duck-hunter/Rhythia-Plus/releases).
 
-The current client being actively maintained, now in early testing.
+| Platform | Direct Download |
+|---|---|
+| **Windows** | [Download](https://github.com/armanian-duck-hunter/Rhythia-Plus/releases/latest/download/Rhythia-Plus-Windows.zip) |
+| **Linux** | [Download](https://github.com/armanian-duck-hunter/Rhythia-Plus/releases/latest/download/Rhythia-Plus-Linux.zip) |
+
+Rhythia+ checks this repository for new versions when it starts, and offers to update itself when one is out.
 
 > [!NOTE]
-> **Recommended** — This is the latest version of the client. Please report any bugs found in **#bug-reports** on our [Discord](https://discord.gg/rhythia) server.
-
-You can view all releases on the [Rewrite releases page](https://github.com/Rhythia/Client/releases).
-
-| Platform | Direct Download |
-|---|---|
-| **Windows** | [Download](https://github.com/Rhythia/Client/releases/latest/download/windows.zip) |
-| **Linux** | [Download](https://github.com/Rhythia/Client/releases/latest/download/linux.zip) |
-
-You can view the Rewrite source code [here](https://github.com/Rhythia/Client).
-
-### Nightly (Legacy)
-
-The legacy client we all know and (somewhat) love. We recommend this client if you're just starting out for now.
-
-> [!WARNING]
-> **Nightly is no longer being maintained.** All current development efforts are focused on the Rewrite client above.
-
-You can view all releases on the [Nightly releases page](https://github.com/David20122/sound-space-plus/releases).
-
-| Platform | Direct Download |
-|---|---|
-| **Windows** | [Download](https://github.com/David20122/sound-space-plus/releases/latest/download/windows.zip) |
-| **Linux** | [Download](https://github.com/David20122/sound-space-plus/releases/latest/download/linux.zip) |
-
-You can view Nightly's source code [here](https://github.com/David20122/sound-space-plus).
+> Multiplayer only works when everyone in the room is on the same Rhythia+ version.
 
 ---
 
@@ -89,105 +75,100 @@ You can view Nightly's source code [here](https://github.com/David20122/sound-sp
 
 ### Windows
 
-1. Download `windows.zip` for your chosen client above.
+1. Download `Rhythia-Plus-Windows.zip`.
 2. Extract the `.zip` file to a folder of your choice.
 3. Run `Rhythia.exe`.
 
 > [!WARNING]
-> You **must** have the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) installed to run the game on Windows!
+> You **must** have the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) installed to run the game on Windows.
 
 ### Linux
 
 #### GUI File Manager
 
-> [!TIP]
-> The following packages are recommended: `thunar`, `thunar-archive-plugin`
-
-1. Download `linux.zip` for your chosen client above.
+1. Download `Rhythia-Plus-Linux.zip`.
 2. Right-click the downloaded file and extract it.
 3. Run `Rhythia.x86_64`.
 
 #### Terminal
 
 > [!WARNING]
-> The `unzip` package is **required**. Install it using your distribution's package manager if you don't have it.
+> The `unzip` package is **required**. Install it with your distribution's package manager if you don't have it.
 
-1. Download `linux.zip` for your chosen client above.
-2. Open your terminal and run the following commands:
-   ```bash
-   # Assuming the file is in the Downloads folder
-   cd $HOME/Downloads
-   unzip -d Rhythia linux.zip
-   ```
-3. Move into the extracted folder and run the game:
-   ```bash
-   cd Rhythia
-   ./Rhythia.x86_64
-   ```
+```bash
+# Assuming the file is in the Downloads folder
+cd $HOME/Downloads
+unzip -d Rhythia-Plus Rhythia-Plus-Linux.zip
+cd Rhythia-Plus
+./Rhythia.x86_64
+```
 
 ### Linux Troubleshooting
 
-If your game doesn't run, make the binary executable from within your Rhythia folder:
+If the game doesn't start, make the binary executable from inside your Rhythia+ folder:
 
 ```bash
-sudo chmod +x Rhythia.x86_64
+chmod +x Rhythia.x86_64
 ```
 
-> [!NOTE]
-> You need to be a superuser in order to run `sudo`.
-
-Still having issues? Visit the **#support** channel in our [Discord](https://discord.gg/rhythia).
+Still having trouble? Open an [issue](https://github.com/armanian-duck-hunter/Rhythia-Plus/issues).
 
 ---
 
 ## User Folder
 
-Your maps, replays, skins, and settings are stored separately from the game installation:
+Your maps, replays, skins and settings are stored separately from the game itself:
 
 | Platform | Path |
 |---|---|
 | **Windows** | `%appdata%\Rhythia` |
 | **Linux** | `~/.local/share/Rhythia` |
 
-You can also access the user folder from within the game via the **User Folder** button on the top bar.
+Rhythia+ uses the same user folder as the original Rhythia client, so your existing maps, scores and settings carry over.
 
-> [!NOTE]
-> You can change the user folder location to your desired path in **Settings** → **Other** → **Set User Folder Path**
+You can open the user folder from the game with the **User Folder** button on the top bar. You can also move it in **Settings** → **Other** → **Set User Folder Path**.
 
 ---
 
 ## Getting Maps
 
-Maps aren't included in the game by default; they must be downloaded and imported into the client. Maps can be found in the Discord server linked above.
+The game doesn't come with any maps. Download them separately and import them into the client.
 
 ---
 
 ## Development
 
-### Prerequisites
-
 | Tool | Version | Notes |
 |---|---|---|
-| [Godot Engine](https://godotengine.org/download) | **4.7** | .NET (C#) build required |
+| [Godot Engine](https://godotengine.org/download) | **4.7** | The .NET (C#) build is required |
 | [.NET SDK](https://dotnet.microsoft.com/download) | **10.0** | |
 | [Git LFS](https://git-lfs.github.com/) | Latest | Required for large binary assets |
+
+```bash
+git clone https://github.com/armanian-duck-hunter/Rhythia-Plus.git
+cd Rhythia-Plus
+git lfs pull
+dotnet tool restore
+```
+
+Then open **Godot 4.7 (.NET)**, click **Import**, and select `project.godot`.
 
 ### Project Structure
 
 ```
 ├── fonts/           # Font assets
 ├── meshes/          # 3D mesh assets
-├── prefabs/         # Reusable scene prefabs (UI elements, etc.)
+├── prefabs/         # Reusable scene prefabs (UI elements, spaces, etc.)
 ├── scenes/          # Main game scenes (menu, game, results, etc.)
 ├── scripts/         # C# source code
 │   ├── database/    # Database / persistence layer
 │   ├── game/        # Core gameplay (attempts, renderers, mods, judgments)
 │   ├── map/         # Map parsing and management
-│   ├── multiplayer/ # Multiplayer lobby and player logic
+│   ├── multiplayer/ # P2P multiplayer: lobby, match sync and UI
+│   ├── pp/          # Performance points and star ratings
 │   ├── scenes/      # Scene-specific scripts
-│   ├── shaders/     # Shader code
 │   ├── skinning/    # Skin loading and management
-│   ├── spaces/      # Space-related logic
+│   ├── spaces/      # Background spaces
 │   ├── ui/          # UI components and notifications
 │   └── util/        # Utility / helper classes
 ├── sounds/          # Audio assets
@@ -200,95 +181,28 @@ Maps aren't included in the game by default; they must be downloaded and importe
 
 ## Contributing
 
-We ❤️ developers! Contributions are welcome — whether it's bug fixes, features, documentation, or translations.
+Bug fixes, features and ideas are welcome. Fork this repository, make your changes on a branch, and open a pull request against `main`.
 
-> [!WARNING]
-> **Nightly is no longer actively maintained.** This guide is for contributing to the **Rewrite** client. The contribution process is the same, but you'll be working with the [Rewrite repository](https://github.com/Rhythia/Client).
-
-### Required Software
-
-| Software | Notes |
-|---|---|
-| [Godot 4.7 Stable (.NET)](https://godotengine.org/download) | The C# / .NET build is required |
-| [Git](https://git-scm.com/downloads) | Windows: Git for Windows · Linux: `git` package |
-| [GitHub Account](https://github.com/signup) | Needed to fork and open pull requests |
-
-**Optional:** [Visual Studio Code](https://code.visualstudio.com/) with the [godot-tools](https://marketplace.visualstudio.com/items?itemName=geequlim.godot-tools) extension.
-
-### Setting Up Your Workspace
-
-#### 1. Fork the Repository
-
-1. Head to the [Rewrite repository](https://github.com/Rhythia/Client).
-2. Press the **Fork** button and create a fork under your account.
-
-#### 2. Clone Your Fork
-
-Open a terminal and clone your fork into a folder of your choice:
+Before you submit, format the project:
 
 ```bash
-# Navigate to your preferred directory
-cd Documents/Rhythia
-
-# Clone your fork (replace YOUR_USERNAME with your GitHub username)
-git clone https://github.com/YOUR_USERNAME/Client.git
-
-cd Client
-
-# Fetch large files (textures, audio, etc.)
-git lfs fetch --all
-git lfs pull
-
-# Restore .NET tools
-dotnet tool restore
+dotnet format Rhythia.csproj
+dotnet csharpier format .
 ```
 
-#### 3. Open in Godot
-
-1. Open **Godot 4.7 (.NET)**.
-2. Click **Import**.
-3. Browse to your cloned repository folder and select `project.godot`.
-4. Click **Open**.
-
-### Submitting Your Changes
-
-1. **Format** the project:
-   ```bash
-   dotnet format Rhythia.csproj
-   dotnet csharpier format .
-   ```
-
-1. **Stage** any new files you created:
-   ```bash
-   git add ./path/to/your/new/files
-   ```
-
-2. **Commit** and **push** your changes:
-   ```bash
-   git commit -m "Brief description of your change"
-   git push origin indev
-   ```
-
-3. Go to your forked repository on GitHub — you should see a message like *"This branch is 1 commit ahead of Rhythia/Client:indev"*.
-
-4. Click **Contribute → Open pull request**.
-
-5. Ensure your PR is targeting the **`indev`** branch of the main repository.
-
-6. Review your changes, add a clear title and description, then click **Create pull request**.
-
-7. Wait for maintainers to review your code and provide feedback.
-
-### Guidelines
-
-- Follow existing code style and naming conventions.
-- Keep PRs focused — one feature or fix per PR.
-- Test your changes locally before submitting.
-- For large changes, open an issue first to discuss the approach.
-- Always state AI usage in PRs and issues, you should be able to explain and fix any code you submit.
+- Follow the existing code style and naming conventions.
+- Keep each pull request focused on one feature or fix.
+- Test your changes in game before submitting.
 
 ---
 
-## License
+## License and Credits
 
-Rhythia is licensed under the [GNU Affero General Public License v3.0](LICENSE).
+Rhythia+ is licensed under the [GNU Affero General Public License v3.0](LICENSE), the same license as the original Rhythia client.
+
+- Rhythia+ is a **modified version** of [Rhythia/Client](https://github.com/Rhythia/Client), which was created by the Rhythia team. The Rhythia+ changes began in 2026, and the full list is in this repository's commit history.
+- The complete source code for every Rhythia+ release, including all modifications, is available in this repository under the same license.
+- The original Rhythia team is credited in game on the **Contributors** page, alongside the Rhythia+ team.
+- The Rhythia+ logo is a modification of the Rhythia logo. The original Rhythia project permits modification of its logos and content under its license.
+
+"Rhythia" is the name of the original project, and it's used here only to describe where Rhythia+ comes from.

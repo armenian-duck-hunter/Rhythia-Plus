@@ -9,7 +9,8 @@ public class Releases
 {
     public static Version GetCurrentVersion => Version.Parse((string)ProjectSettings.GetSetting("application/config/version"));
 
-    public static readonly UpdatumManager MANAGER = new("Rhythia", "Client", currentVersion: GetCurrentVersion)
+    // Rhythia+ releases, not upstream Rhythia's, so an update never swaps the fork for the original client
+    public static readonly UpdatumManager MANAGER = new("armanian-duck-hunter", "Rhythia-Plus", currentVersion: GetCurrentVersion)
     {
         AssetRegexPattern = $"{OS.GetName()}",
     };
