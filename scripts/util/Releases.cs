@@ -1,5 +1,7 @@
 ﻿using System;
 using System.ComponentModel;
+using System.IO;
+using System.IO.Compression;
 using System.Threading.Tasks;
 using Godot;
 using Octokit;
@@ -51,6 +53,82 @@ public class Releases
             return false;
         }
 
+        if (asset == null || !asset.FileExists)
+        {
+            Logger.Error("Update: nothing was downloaded to install");
+            return false;
+        }
+
+        // Updatum's Linux script closes the game with `pkill -f <exe name>`, which also matches the script's own
+        // file name (/tmp/<exe name>-UpdatumAutoUpgrade.sh), so it kills itself before copying anything
+        if (OS.GetName() == "Linux" && asset.FileExtension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
+            return installLinuxZip(asset);
+
         return await MANAGER.InstallUpdateAsync(asset);
     }
+
+    /// <summary>
+    /// Unpack the update next to the download, then hand off to a script that waits for this process (by ID) to exit,
+    /// copies the new files over the install, and starts the new version
+    /// </summary>
+    private static bool installLinuxZip(UpdatumDownloadedAsset asset)
+    {
+        try
+        {
+            string executable = OS.GetExecutablePath();
+            string installFolder = Path.GetDirectoryName(executable);
+            string extracted = Path.Combine(Path.GetTempPath(), $"RhythiaPlus-update-{asset.TagVersionStr}");
+
+            if (Directory.Exists(extracted))
+                Directory.Delete(extracted, true);
+
+            ZipFile.ExtractToDirectory(asset.FilePath, extracted);
+
+            // Start whichever executable the new release ships, falling back to the current one
+            string newExecutable = Array.Find(Directory.GetFiles(extracted), file => !file.EndsWith(".so"));
+            string launch = Path.Combine(installFolder, Path.GetFileName(newExecutable ?? executable));
+
+            string script = Path.Combine(Path.GetTempPath(), "RhythiaPlus-update.sh");
+            File.WriteAllText(
+                script,
+                $$"""
+                #!/usr/bin/env bash
+                # Rhythia+ updater, waits for the game to close and copies the new version over it
+                pid={{OS.GetProcessId()}}
+                source={{quote(extracted)}}
+                destination={{quote(installFolder)}}
+                launch={{quote(launch)}}
+
+                for _ in $(seq 1 60); do
+                  kill -0 "$pid" 2>/dev/null || break
+                  sleep 0.5
+                done
+                kill -KILL "$pid" 2>/dev/null
+
+                cp -af "$source/." "$destination/" || exit 1
+                chmod +x "$launch"
+                rm -rf "$source" {{quote(asset.FilePath)}}
+
+                cd "$destination"
+                nohup "$launch" >/dev/null 2>&1 &
+                rm -f -- "$0"
+
+                """
+            );
+
+            OS.CreateProcess("bash", [script]);
+            Logger.Log($"Update: installing {asset.TagVersionStr} into {installFolder}");
+
+            ((SceneTree)Engine.GetMainLoop()).Quit();
+
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Logger.Error($"Update: couldn't install: {exception.Message}");
+            return false;
+        }
+    }
+
+    private static string quote(string value) => $"'{value.Replace("'", "'\\''")}'";
 }
