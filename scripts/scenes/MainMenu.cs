@@ -11,12 +11,14 @@ public partial class MainMenu : BaseScene
     public Panel PlayMenu;
     public Panel ModeSelectMenu;
     public MultiplayerMenu MultiplayerMenu;
+    public MapEditorMenu MapEditorMenu;
     public PPProfilePanel PPPanel;
 
     /// <summary>
     /// A full screen panel (like your pp plays) is covering the menus, so they shouldn't take input
     /// </summary>
-    public static bool OverlayOpen => ChangelogPanel.IsOpen || (SceneManager.Scene is MainMenu menu && menu.PPPanel?.Shown == true);
+    public static bool OverlayOpen =>
+        ChangelogPanel.IsOpen || MapEditor.IsOpen || (SceneManager.Scene is MainMenu menu && menu.PPPanel?.Shown == true);
     private Button ppButton;
     public Panel TopBar;
     public JukeboxPanel Jukebox;
@@ -49,6 +51,9 @@ public partial class MainMenu : BaseScene
         MultiplayerMenu = new MultiplayerMenu { Name = "Multiplayer" };
         menuHolder.AddChild(MultiplayerMenu);
 
+        MapEditorMenu = new MapEditorMenu { Name = "MapEditor" };
+        menuHolder.AddChild(MapEditorMenu);
+
         // Total pp in the top right, opens your best plays
         PPPanel = new PPProfilePanel();
         AddChild(PPPanel);
@@ -68,6 +73,46 @@ public partial class MainMenu : BaseScene
 
         updatePPButton();
         PPDatabase.Changed += updatePPButton;
+
+        // New Map, next to Import in song select, styled like it
+        var subTopBar = PlayMenu.GetNode("SubTopBar/HBoxContainer");
+        var importButton = subTopBar.GetNode<Button>("Import");
+        var newMapButton = new Button
+        {
+            Text = "New Map",
+            TooltipText = "Make a map in the editor",
+            CustomMinimumSize = importButton.CustomMinimumSize,
+            FocusMode = Control.FocusModeEnum.None,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+            Theme = importButton.Theme,
+            Icon = importButton.Icon,
+        };
+        newMapButton.AddThemeColorOverride("font_color", Colors.White);
+        newMapButton.Pressed += MapEditor.OpenNew;
+        subTopBar.AddChild(newMapButton);
+        subTopBar.MoveChild(newMapButton, importButton.GetIndex() + 1);
+
+        // Switch the map list between finished maps and work in progress ones
+        var wipButton = new Button
+        {
+            Text = "WIP Maps",
+            ToggleMode = true,
+            TooltipText = "Show work in progress maps. They give no pp until marked complete",
+            CustomMinimumSize = importButton.CustomMinimumSize,
+            FocusMode = Control.FocusModeEnum.None,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+            Theme = importButton.Theme,
+        };
+        wipButton.AddThemeColorOverride("font_color", Colors.White);
+        wipButton.AddThemeColorOverride("font_pressed_color", MultiplayerStyle.YELLOW);
+        wipButton.Toggled += showWip =>
+        {
+            MapList.ShowWip = showWip;
+            wipButton.Text = showWip ? "WIP Maps  ·  on" : "WIP Maps";
+            MapList.UpdateMaps();
+        };
+        subTopBar.AddChild(wipButton);
+        subTopBar.MoveChild(wipButton, newMapButton.GetIndex() + 1);
 
         Input.MouseMode = SettingsManager.Instance.Settings.UseCursorInMenus ? Input.MouseModeEnum.Hidden : Input.MouseModeEnum.Visible;
 
@@ -99,11 +144,32 @@ public partial class MainMenu : BaseScene
                 button.Pressed += () => Transition(menu);
             }
         }
+
+        addMapEditorButton();
+    }
+
+    /// <summary>
+    /// MAP EDITOR on the main menu, between Play and Settings, copied from Play so it looks the same
+    /// </summary>
+    private void addMapEditorButton()
+    {
+        var buttons = HomeMenu.GetNode("Buttons");
+        var playContainer = buttons.GetChild(0);
+        var container = (Control)playContainer.Duplicate();
+        container.Name = "MapEditorContainer";
+
+        var button = container.GetChild<Button>(0);
+        button.Name = "MapEditor";
+        button.Text = "MAP EDITOR";
+        button.Pressed += () => Transition(MapEditorMenu);
+
+        buttons.AddChild(container);
+        buttons.MoveChild(container, playContainer.GetIndex() + 1);
     }
 
     public override void _Input(InputEvent @event)
     {
-        if (ChangelogPanel.IsOpen)
+        if (ChangelogPanel.IsOpen || MapEditor.IsOpen)
             return;
 
         if (@event is InputEventMouseButton mouseButton && mouseButton.Pressed)
@@ -194,6 +260,12 @@ public partial class MainMenu : BaseScene
         // Patch notes for a new version, once
         if (!Lobby.InRoom)
             Callable.From(ChangelogPanel.ShowIfUnread).CallDeferred();
+
+        // Back from gameplay the mouse may still be hidden or captured (a playtest skips the results screen)
+        MenuCursor.Instance?.UpdateVisible(SettingsManager.Instance.Settings.UseCursorInMenus.Value);
+
+        // Back from a playtest started in the map editor
+        Callable.From(MapEditor.ReturnFromPlaytest).CallDeferred();
 
         if (SettingsManager.Instance.Settings.AutoplayJukebox.Value && !SoundManager.Song.Playing && SoundManager.Map != null)
         {

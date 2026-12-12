@@ -533,6 +533,19 @@ public partial class Runner : Node3D
             HitResultChanged -= onHitResultChanged;
         }
 
+        // Playtest from the map editor: no replay, stats, scores or pp, and back to the editor rather than results.
+        // A restart (results off) keeps playtesting
+        if (MapEditor.Playtesting)
+        {
+            if (results)
+            {
+                MapEditor.Playtesting = false;
+                SceneManager.Load("res://scenes/main_menu.tscn");
+            }
+
+            return;
+        }
+
         // dont want an infinite dependency loop so im just going to do this -fog
         if (!autoplayEnabled && !Attempt.IsReplay && Game.Instance.ReplayManager.CurrentMode == ReplayManager.Mode.RECORD)
         {

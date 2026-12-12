@@ -30,10 +30,14 @@ public static class MapCache
         try
         {
             // Map files (.phxm, .sspm, etc) go first since they will be encoded to folders after they get parsed in MapParser.cs -fog
+            // WIP maps live in their own folder until they're marked complete
+            Directory.CreateDirectory(MapUtil.WipFolder);
+
             List<string> mapsList =
             [
                 .. Directory.GetFiles(MapUtil.MapsFolder, $"*.{Constants.DEFAULT_MAP_EXT}", SearchOption.AllDirectories),
                 .. Directory.GetDirectories(MapUtil.MapsFolder, "*", SearchOption.AllDirectories),
+                .. Directory.GetDirectories(MapUtil.WipFolder, "*", SearchOption.TopDirectoryOnly),
             ];
 
             string[] toParseMaps = [.. mapsList];
@@ -161,15 +165,14 @@ public static class MapCache
             }
             else
             {
-                if (Directory.Exists($"{MapUtil.MapsFolder}/{map.Name}"))
+                string folder = MapUtil.FolderOf(map);
+
+                if (Directory.Exists(folder))
                 {
                     // Check if valid map
-                    if (
-                        !File.Exists($"{MapUtil.MapsFolder}/{map.Name}/metadata.json")
-                        || !File.Exists($"{MapUtil.MapsFolder}/{map.Name}/objects.phxmo")
-                    )
+                    if (!File.Exists($"{folder}/metadata.json") || !File.Exists($"{folder}/objects.phxmo"))
                     {
-                        Directory.Delete($"{MapUtil.MapsFolder}/{map.Name}", true);
+                        Directory.Delete(folder, true);
                     }
                 }
 
@@ -280,7 +283,7 @@ public static class MapCache
                 return -1;
             }
 
-            string newPath = Path.Combine(MapUtil.MapsFolder, map.Name);
+            string newPath = MapUtil.FolderOf(map);
             string existingPath = Path.Combine(MapUtil.MapsFolder, existing?.FolderPath ?? updated.FolderPath);
 
             if (existingPath != newPath)
@@ -326,7 +329,7 @@ public static class MapCache
         {
             foreach (var map in maps)
             {
-                string path = $"{MapUtil.MapsFolder}/{map.Name}";
+                string path = MapUtil.FolderOf(map);
 
                 if (map.Cover == Map.DefaultCover && File.Exists($"{path}/cover.png"))
                 {

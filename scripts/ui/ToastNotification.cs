@@ -22,15 +22,23 @@ public partial class ToastNotification : Node
         Instance = this;
     }
 
+    /// <summary>
+    /// A full screen overlay that's covering the scene (the map editor), so toasts show on top of it instead of
+    /// underneath. Null when nothing is
+    /// </summary>
+    public static Control OverlayHost { get; set; }
+
+    private static Node host => IsInstanceValid(OverlayHost) && OverlayHost.IsVisibleInTree() ? OverlayHost : SceneManager.Scene;
+
     public static async Task Notify(string message, int severity = 0, bool multilineWrap = true)
     {
-        if (SceneManager.Scene == null)
+        if (host == null)
         {
             return;
         }
 
         PanelContainer notification = template.Instantiate<PanelContainer>();
-        SceneManager.Scene.AddChild(notification);
+        host.AddChild(notification);
         Color color = new();
         notification.Visible = true;
         notification.Name = $"NotificationToast_{toastNextId}";
@@ -63,7 +71,11 @@ public partial class ToastNotification : Node
         {
             if (toast == notification.Name)
                 continue;
-            PanelContainer toastPanel = (PanelContainer)SceneManager.Scene.GetNodeOrNull(toast);
+            // Older toasts can live elsewhere (a previous scene, or under an overlay): skip those rather than crash
+            // here, which would leave this toast on screen forever
+            if (host.GetNodeOrNull(toast) is not PanelContainer toastPanel)
+                continue;
+
             _ = queueTween(
                 () =>
                 {

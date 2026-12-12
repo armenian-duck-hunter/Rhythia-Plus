@@ -51,6 +51,63 @@ public partial class MapManager : Node
         MapUpdated?.Invoke(map);
     }
 
+    /// <summary>
+    /// Mark a map as work in progress (no pp, listed under WIP maps) or complete. Written into its metadata.json so
+    /// the flag goes wherever the map goes
+    /// </summary>
+    public static void SetWip(Map map, bool wip)
+    {
+        string from = MapUtil.FolderOf(map.Name, map.Wip);
+        string to = Path.Combine(wip ? MapUtil.WipFolder : MapsFolder, map.Name).Replace('\\', '/');
+        string metadataPath = Path.Combine(to, "metadata.json");
+
+        try
+        {
+            // The map moves between the maps and WIP folders
+            if (Path.GetFullPath(from) != Path.GetFullPath(to))
+            {
+                if (Directory.Exists(to))
+                    throw new IOException($"there's already a map called {map.Name} in the {(wip ? "WIP" : "maps")} folder");
+
+                Directory.CreateDirectory(Path.GetDirectoryName(to));
+                Directory.Move(from, to);
+            }
+
+            Variant parsed = Json.ParseString(File.ReadAllText(metadataPath));
+
+            if (parsed.VariantType != Variant.Type.Dictionary)
+                throw new InvalidDataException("metadata.json isn't an object");
+
+            var metadata = parsed.AsGodotDictionary();
+            metadata["Wip"] = wip;
+            File.WriteAllText(metadataPath, Json.Stringify(metadata, "\t"));
+
+            // Keep the cache in step so it doesn't think the map changed on disk
+            string objectsPath = Path.Combine(to, "objects.phxmo");
+            map.MetadataObjectHash = Convert.ToHexStringLower(Util.Misc.HashFiles([metadataPath, objectsPath]));
+            map.LastModifiedMetadata = File.GetLastWriteTime(metadataPath).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        }
+        catch (Exception exception)
+        {
+            Logger.Error($"Couldn't change {map.Name} to {(wip ? "WIP" : "complete")}: {exception.Message}");
+            _ = ToastNotification.Notify("Couldn't update the map", 2);
+            return;
+        }
+
+        map.Wip = wip;
+        map.FolderPath = to;
+
+        foreach (var listed in Maps.Where(listed => listed.Name == map.Name && listed != map))
+        {
+            listed.Wip = wip;
+            listed.FolderPath = to;
+        }
+
+        Update(map);
+        PPDatabase.NotifyMapsChanged();
+        _ = ToastNotification.Notify(wip ? $"{map.PrettyTitle} moved to WIP maps" : $"{map.PrettyTitle} marked complete");
+    }
+
     public static void InsertVideo(Map map, string path)
     {
         Godot.FileAccess file = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Read);

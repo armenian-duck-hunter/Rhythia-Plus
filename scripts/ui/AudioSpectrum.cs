@@ -99,6 +99,13 @@ public partial class AudioSpectrum : Panel
         }
 
         Vector2 size = new(Size.X - BarSize, Size.Y);
+
+        // Zero height (a minimized window, headless) would divide by zero below
+        if (size.Y <= 0 || ceiling <= 0)
+        {
+            return;
+        }
+
         Vector2[] points = new Vector2[barCount * 2];
 
         for (int i = 0; i < barCount; i++)

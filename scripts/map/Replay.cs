@@ -181,6 +181,10 @@ public struct Replay
                 MapFilePath = Path.ChangeExtension(MapFilePath, null); // just in case it tries to read a .phxm file
             }
 
+            // The map may be a WIP one
+            if (!Directory.Exists(MapFilePath) && Directory.Exists($"{MapUtil.WipFolder}/{Path.GetFileName(MapFilePath)}"))
+                MapFilePath = $"{MapUtil.WipFolder}/{Path.GetFileName(MapFilePath)}";
+
             if (!Directory.Exists(MapFilePath))
             {
                 Valid = false;

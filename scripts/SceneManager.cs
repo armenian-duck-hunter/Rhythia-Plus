@@ -42,6 +42,29 @@ public partial class SceneManager : Node
         }
     }
 
+    /// <summary>
+    /// Free the cached scenes that aren't on screen. They sit outside the tree, so the engine would tear down their
+    /// rendering resources on its own at exit and then C# would free them a second time, crashing on the way out
+    /// ("double free or corruption")
+    /// </summary>
+    public static void FreeCachedScenes()
+    {
+        foreach (var scene in Scenes.Values)
+        {
+            try
+            {
+                if (IsInstanceValid(scene) && !scene.IsInsideTree())
+                    scene.Free();
+            }
+            catch (Exception exception)
+            {
+                Logger.Error($"Couldn't free a cached scene on quit: {exception.Message}");
+            }
+        }
+
+        Scenes.Clear();
+    }
+
     public static void ReloadCurrentScene()
     {
         Load(activeScenePath, true);

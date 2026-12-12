@@ -165,7 +165,11 @@ public partial class MapList : Panel, ISkinnable
             {
                 MapCache.Load(false);
                 UpdateMaps();
-                Select(maps[0]);
+
+                // Importing never starts a map (selecting the map that's already selected would). Saves from the map
+                // editor just refresh the list without moving the selection or the menu behind it
+                if (!MapEditor.IsOpen)
+                    Select(maps[0], false);
             }
         };
         MapManager.MapsInitialized += _ => UpdateMaps();
@@ -634,6 +638,11 @@ public partial class MapList : Panel, ISkinnable
         UpdateMaps();
     }
 
+    /// <summary>
+    /// Showing work in progress maps instead of finished ones (the WIP toggle on the play screen)
+    /// </summary>
+    public static bool ShowWip { get; set; }
+
     public void UpdateMaps()
     {
         Maps.Clear();
@@ -641,7 +650,8 @@ public partial class MapList : Panel, ISkinnable
         List<Map> queried =
         [
             .. MapManager.Maps.Where(x =>
-                x.PrettyTitle.Contains(SearchQuery, StringComparison.CurrentCultureIgnoreCase)
+                x.Wip == ShowWip
+                && x.PrettyTitle.Contains(SearchQuery, StringComparison.CurrentCultureIgnoreCase)
                 && x.PrettyMappers.Contains(AuthorQuery, StringComparison.CurrentCultureIgnoreCase)
             ),
         ];

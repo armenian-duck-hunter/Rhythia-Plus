@@ -14,6 +14,48 @@ public static class Changelog
     public static readonly Release[] RELEASES =
     [
         new(
+            "0.4.0",
+            "The map editor",
+            [
+                new(
+                    "Map Editor",
+                    [
+                        "New Map Editor on the main menu: make new maps, edit yours, or import one to edit",
+                        "Place notes on the grid with the mouse or Q W E / A S D / Z X C, with quantum (off-grid) placement",
+                        "Timeline with waveform, bar and beat ticks, drag to scroll, right drag to select, drag selections to move",
+                        "Timing points, BPM tapper, osu! timing import, metronome and beat snap up to 1/32",
+                        "Pattern tools: flip, rotate, scale, Bezier curves, paste reversed and pattern binds 0-9",
+                        "Bookmarks, autosave, undo and redo, and the last 5 saves kept as history",
+                        "Playtest from anywhere in the map, with no pp or scores recorded",
+                    ]
+                ),
+                new(
+                    "Collaborative Mapping",
+                    [
+                        "Host a mapping session from the Map Editor screen and share a 4-digit code",
+                        "Friends join with your IP and the code, and everyone edits the same map live",
+                        "See everyone's selection and playhead on the timeline in their color",
+                    ]
+                ),
+                new(
+                    "WIP Maps",
+                    [
+                        "Work in progress maps live in their own WIP folder and give no pp until marked complete",
+                        "WIP Maps toggle in song select, with Mark Complete and Mark WIP buttons",
+                        "WIP maps shared in multiplayer install into the other player's WIP folder",
+                    ]
+                ),
+                new(
+                    "Fixes",
+                    [
+                        "Songs in any format (flac, wav, m4a...) are converted to ogg so they always play",
+                        "Notifications show on top of the editor and other overlays",
+                        "Fixed a crash when quitting after playing a map",
+                    ]
+                ),
+            ]
+        ),
+        new(
             "0.3.1",
             "Rhythia+ gets its own user folder",
             [

@@ -160,7 +160,7 @@ public partial class MapParser : Node
     {
         double start = Time.GetTicksUsec();
 
-        string mapDirectory = $"{Constants.USER_FOLDER}/maps";
+        string mapDirectory = map.Wip ? MapUtil.WipFolder : MapUtil.MapsFolder;
         string mapFolderPath = Path.Combine(mapDirectory, $"{map.Name}");
         // string mapFilePath = Path.Combine(mapDirectory, $"{map.Name}.{Constants.DEFAULT_MAP_EXT}");
 
@@ -220,6 +220,22 @@ public partial class MapParser : Node
 
             string assetPath = Path.Combine(mapFolderPath, name);
             File.WriteAllBytes(assetPath, buffer);
+        }
+
+        // Songs the game can't play (flac, wav, m4a...) are stored as ogg instead
+        if (map.AudioBuffer != null && !AudioConverter.IsPlayable(map.AudioBuffer))
+        {
+            byte[] converted = AudioConverter.ToOgg(map.AudioBuffer, out string error);
+
+            if (converted != null)
+            {
+                map.AudioBuffer = converted;
+                map.AudioExt = "ogg";
+            }
+            else
+            {
+                Logger.Error($"{map.Name}: {error}");
+            }
         }
 
         if (map.AudioBuffer != null)
@@ -711,6 +727,9 @@ public partial class MapParser : Node
 
             // temp
             metadata.TryGetValue("ArtistLink", out Variant artistLink);
+            bool wip =
+                MapUtil.IsInWipFolder(path)
+                || (metadata.TryGetValue("Wip", out Variant wipValue) && wipValue.VariantType == Variant.Type.Bool && (bool)wipValue);
             metadata.TryGetValue("ArtistPlatform", out Variant artistPlatform);
 
             byte[] hash = Misc.HashFiles([Path.Combine(path, "metadata.json"), Path.Combine(path, "objects.phxmo")]);
@@ -740,6 +759,7 @@ public partial class MapParser : Node
                 MetadataObjectHash = Convert.ToHexStringLower(hash),
                 LastModifiedMetadata = metadataModified.ToString("O", CultureInfo.InvariantCulture),
                 LastModifiedNotes = objectsModified.ToString("O", CultureInfo.InvariantCulture),
+                Wip = wip,
             };
             // map.MetadataObjectHash = BitConverter.ToString(hash).Replace("-", "").ToLower();
             // map.LastModifiedMetadata = metadataModified.ToString();
@@ -780,7 +800,36 @@ public partial class MapParser : Node
             File.Delete(path);
         }
 
+        // A WIP map (say one shared in multiplayer) belongs in the WIP folder
+        if (isWipMetadata(extractedFolderPath))
+        {
+            string wipFolderPath = Path.Combine(MapUtil.WipFolder, extractedFolderName);
+            Directory.CreateDirectory(MapUtil.WipFolder);
+
+            if (Directory.Exists(wipFolderPath))
+            {
+                Directory.Delete(wipFolderPath, true);
+                MapCache.RemoveMap(DatabaseService.Connection.Table<Map>().FirstOrDefault(x => x.FolderPath == wipFolderPath));
+            }
+
+            Directory.Move(extractedFolderPath, wipFolderPath);
+            extractedFolderPath = wipFolderPath;
+        }
+
         return PHXMFolder(extractedFolderPath);
+    }
+
+    private static bool isWipMetadata(string folder)
+    {
+        try
+        {
+            var metadata = (Dictionary)Json.ParseString(File.ReadAllText(Path.Combine(folder, "metadata.json")));
+            return metadata.TryGetValue("Wip", out Variant wip) && wip.VariantType == Variant.Type.Bool && (bool)wip;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static Note[] DecodePHXMO(string path)

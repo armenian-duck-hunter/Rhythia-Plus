@@ -1903,7 +1903,7 @@ public partial class Lobby : Node
         if (File.Exists(folderPath) && folderPath.GetExtension() == "phxm")
             return File.ReadAllBytes(folderPath);
 
-        string folder = Directory.Exists(folderPath) ? folderPath : $"{MapUtil.MapsFolder}/{mapName}";
+        string folder = Directory.Exists(folderPath) ? folderPath : MapUtil.FolderOf(mapName);
 
         using var stream = new MemoryStream();
         ZipFile.CreateFromDirectory(folder, stream, CompressionLevel.Fastest, false);

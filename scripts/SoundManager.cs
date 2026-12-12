@@ -177,7 +177,8 @@ public partial class SoundManager : Node, ISkinnable
     {
         var settings = SettingsManager.Instance.Settings;
 
-        if (@event is InputEventMouseButton eventMouseButton && eventMouseButton.Pressed)
+        // The map editor uses Ctrl / Shift + scroll for zoom and beat snap, so volume and offset stay out of its way
+        if (@event is InputEventMouseButton eventMouseButton && eventMouseButton.Pressed && !MapEditor.IsOpen)
         {
             if (
                 (eventMouseButton.CtrlPressed || eventMouseButton.AltPressed)
@@ -236,7 +237,8 @@ public partial class SoundManager : Node, ISkinnable
 
     public static void PlayJukebox(Map map, bool setRichPresence = true)
     {
-        if (map == null || Rhythia.TempMode)
+        // The map editor plays its own song
+        if (map == null || Rhythia.TempMode || MapEditor.IsOpen)
         {
             return;
         }
@@ -261,7 +263,7 @@ public partial class SoundManager : Node, ISkinnable
 
         JukeboxIndex = MapManager.Maps.FindIndex(x => x.Id == map.Id);
 
-        Song.Stream = Util.Audio.LoadFromFile($"{MapUtil.MapsFolder}/{map.Name}/audio.{map.AudioExt}");
+        Song.Stream = Util.Audio.LoadFromFile($"{MapUtil.FolderOf(map)}/audio.{map.AudioExt}");
         Song.Play();
 
         Instance.JukeboxPlayed?.Invoke(map);
@@ -297,7 +299,8 @@ public partial class SoundManager : Node, ISkinnable
 
     public static void StartMapSelectionPlayback(Map map, bool setRichPresence = true)
     {
-        if (map == null)
+        // Selecting a map behind the editor (like saving it) shouldn't start its preview
+        if (map == null || MapEditor.IsOpen)
         {
             return;
         }
@@ -320,7 +323,7 @@ public partial class SoundManager : Node, ISkinnable
             }
         }
 
-        Song.Stream = Util.Audio.LoadFromFile($"{MapUtil.MapsFolder}/{map.Name}/audio.{map.AudioExt}");
+        Song.Stream = Util.Audio.LoadFromFile($"{MapUtil.FolderOf(map)}/audio.{map.AudioExt}");
         Song.Play(0);
 
         Instance.JukeboxPlayed?.Invoke(map);
@@ -481,6 +484,15 @@ public partial class SoundManager : Node, ISkinnable
     {
         if (MenuMusic == null)
         {
+            return;
+        }
+
+        // Quiet while the map editor is open, it plays its own song
+        if (MapEditor.IsOpen)
+        {
+            if (MenuMusic.Playing)
+                MenuMusic.StreamPaused = true;
+
             return;
         }
 

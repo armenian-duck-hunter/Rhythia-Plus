@@ -266,7 +266,7 @@ public partial class Game : BaseScene
         // The same countdown in single player, if it's turned on
         Runner.CountdownEndsAt = !Attempt.Multiplayer && !Attempt.IsReplay && Attempt.Settings.Countdown ? Time.GetTicksMsec() + 3000 : 0;
 
-        if (!Attempt.IsReplay)
+        if (!Attempt.IsReplay && !MapEditor.Playtesting)
         {
             Stats.Instance.Attempts++;
             Attempt.Map.PlayCount++;

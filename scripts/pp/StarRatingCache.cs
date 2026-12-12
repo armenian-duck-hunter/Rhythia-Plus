@@ -134,7 +134,7 @@ public static class StarRatingCache
         try
         {
             // Read the notes directly so the map doesn't keep them in memory
-            string objects = $"{MapUtil.MapsFolder}/{map.Name}/objects.phxmo";
+            string objects = $"{MapUtil.FolderOf(map)}/objects.phxmo";
 
             if (!File.Exists(objects))
                 return false;

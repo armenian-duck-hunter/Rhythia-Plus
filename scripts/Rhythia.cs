@@ -244,6 +244,7 @@ public partial class Rhythia : Node
                 Callable.From(() =>
                 {
                     Logger.Log("Quitting");
+                    SceneManager.FreeCachedScenes();
                     Instance.GetTree().Quit();
                 })
             )

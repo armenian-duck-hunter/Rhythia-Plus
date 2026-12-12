@@ -69,6 +69,12 @@ public partial class Map : RefCounted
     public int PlayCount { get; set; } = 0;
 
     /// <summary>
+    /// Work in progress: listed under WIP maps and gives no pp until the mapper marks it complete. Stored in the
+    /// map's metadata so it travels with the map (multiplayer transfers, exports)
+    /// </summary>
+    public bool Wip { get; set; } = false;
+
+    /// <summary>
     /// Unix time the map was last played, 0 if never
     /// </summary>
     public double LastPlayed { get; set; } = 0;
@@ -103,7 +109,7 @@ public partial class Map : RefCounted
     {
         try
         {
-            notes = MapParser.DecodePHXMO($"{MapUtil.MapsFolder}/{Name}/objects.phxmo");
+            notes = MapParser.DecodePHXMO($"{MapUtil.FolderOf(this)}/objects.phxmo");
             return notes;
         }
         catch
@@ -114,7 +120,7 @@ public partial class Map : RefCounted
 
     private Texture2D getCover()
     {
-        string path = $"{MapUtil.MapsFolder}/{Name}";
+        string path = MapUtil.FolderOf(this);
 
         if (cover == DefaultCover && File.Exists($"{path}/cover.png"))
         {
@@ -184,7 +190,7 @@ public partial class Map : RefCounted
 
     public string EncodeMeta()
     {
-        string path = $"{MapUtil.MapsFolder}/{Name}";
+        string path = MapUtil.FolderOf(this);
         return Json.Stringify(
             new Godot.Collections.Dictionary()
             {
@@ -202,6 +208,7 @@ public partial class Map : RefCounted
                 ["HasCover"] = CoverBuffer != null && File.Exists($"{path}/cover.png"),
                 ["HasVideo"] = VideoBuffer != null && File.Exists($"{path}/video.mp4"),
                 ["AudioExt"] = AudioExt,
+                ["Wip"] = Wip,
             },
             "\t"
         );

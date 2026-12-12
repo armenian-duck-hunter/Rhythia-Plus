@@ -46,6 +46,18 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
     [Export]
     private Button exportButton;
+    private Button wipButton;
+
+    private void updateWipButton()
+    {
+        if (wipButton == null || Map == null)
+            return;
+
+        wipButton.Text = Map.Wip ? "MARK COMPLETE" : "MARK WIP";
+        wipButton.TooltipText = Map.Wip
+            ? "This map is a work in progress and gives no pp. Mark it complete when it's finished"
+            : "Move this map to WIP maps. It stops giving pp until marked complete again";
+    }
 
     [Export]
     private Button favoriteButton;
@@ -148,6 +160,38 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
             OS.ShellShowInFileManager(exportFilePath);
         };
+
+        // Edit, beside Export: opens the map in the editor
+        var editButton = new Button
+        {
+            Text = "EDIT",
+            TooltipText = "Open this map in the editor",
+            FocusMode = FocusModeEnum.None,
+            MouseDefaultCursorShape = CursorShape.PointingHand,
+            Theme = exportButton.Theme,
+            CustomMinimumSize = new Vector2(0, exportButton.Size.Y),
+        };
+        editButton.AddThemeFontSizeOverride("font_size", 13);
+        editButton.Pressed += () => MapEditor.OpenMap(Map);
+        exportButton.GetParent().AddChild(editButton);
+        exportButton.GetParent().MoveChild(editButton, exportButton.GetIndex());
+
+        // Mark Complete on a WIP map (so it gives pp), Mark WIP on a finished one
+        wipButton = new Button
+        {
+            FocusMode = FocusModeEnum.None,
+            MouseDefaultCursorShape = CursorShape.PointingHand,
+            Theme = exportButton.Theme,
+            CustomMinimumSize = new Vector2(0, exportButton.Size.Y),
+        };
+        wipButton.AddThemeFontSizeOverride("font_size", 13);
+        wipButton.Pressed += () =>
+        {
+            MapManager.SetWip(Map, !Map.Wip);
+            updateWipButton();
+        };
+        exportButton.GetParent().AddChild(wipButton);
+        exportButton.GetParent().MoveChild(wipButton, editButton.GetIndex());
 
         favoriteButton.Pressed += () =>
         {
@@ -491,6 +535,7 @@ public partial class MapInfoContainer : Panel, ISkinnable
         cover.Texture = map.Cover;
         favoriteButton.TooltipText = map.Favorite ? "Unfavorite" : "Favorite";
         favoriteButton.Icon = map.Favorite ? SkinManager.Instance.Skin.UnfavoriteButtonImage : SkinManager.Instance.Skin.FavoriteButtonImage;
+        updateWipButton();
 
         artistLink.Visible = map.ArtistLink != "";
         artistLink.Text = string.Format(CultureInfo.CurrentCulture, artistLinkFormat, map.ArtistPlatform);

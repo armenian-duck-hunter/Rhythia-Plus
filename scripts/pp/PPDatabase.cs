@@ -97,7 +97,17 @@ public static class PPDatabase
             if (store == null)
                 return [];
 
-            return [.. store.Plays.GroupBy(play => play.MapName).Select(group => group.MaxBy(play => play.PP)).OrderByDescending(play => play.PP)];
+            // Plays on WIP maps don't count until the map is marked complete
+            var wip = MapManager.Maps.Where(map => map.Wip).Select(map => map.Name).ToHashSet();
+
+            return
+            [
+                .. store
+                    .Plays.Where(play => !wip.Contains(play.MapName))
+                    .GroupBy(play => play.MapName)
+                    .Select(group => group.MaxBy(play => play.PP))
+                    .OrderByDescending(play => play.PP),
+            ];
         }
     }
 
@@ -123,7 +133,8 @@ public static class PPDatabase
     /// </summary>
     public static double? Record(Attempt attempt, bool autoplay)
     {
-        if (attempt.IsReplay || autoplay || Rhythia.TempMode || attempt.Map.Ephemeral)
+        // WIP maps give no pp until the mapper marks them complete
+        if (attempt.IsReplay || autoplay || Rhythia.TempMode || attempt.Map.Ephemeral || attempt.Map.Wip)
             return null;
 
         int noteCount = attempt.Map.Notes.Length;
@@ -159,6 +170,11 @@ public static class PPDatabase
     }
 
     private static void notifyChanged() => Callable.From(() => Changed?.Invoke()).CallDeferred();
+
+    /// <summary>
+    /// A map moved between WIP and complete, which changes which plays count
+    /// </summary>
+    public static void NotifyMapsChanged() => notifyChanged();
 
     private static string sign(Play play)
     {
@@ -333,7 +349,7 @@ public static class PPDatabase
         if (!replay.Mods.All(name => Rhythia.Modifiers.FirstOrDefault(mod => mod.Name == name)?.Rankable ?? name == "Spin"))
             return null;
 
-        var notes = MapParser.DecodePHXMO($"{MapUtil.MapsFolder}/{map.Name}/objects.phxmo");
+        var notes = MapParser.DecodePHXMO($"{MapUtil.FolderOf(map)}/objects.phxmo");
 
         if (notes.Length == 0 || replay.Lateness.Length != notes.Length)
             return null;
