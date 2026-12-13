@@ -19,6 +19,7 @@ public static class Changelog
             "Pausing disqualifies again, and editor dragging fixes",
             [
                 new("Gameplay", ["Pausing during a solo play disqualifies it again"]),
+                new("pp", ["Sliders are worth a little more, and star ratings and plays are recalculated"]),
                 new(
                     "Map Editor",
                     [

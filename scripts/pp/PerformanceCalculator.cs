@@ -17,6 +17,9 @@ public static class PerformanceCalculator
     private const double buildup_ms = 120;
     private const double jump_distance = 0.75;
 
+    // Slider steps (short moves that aren't stacks or jumps) are worth this much more than their cursor speed alone
+    private const double slider_bonus = 1.15;
+
     // Jump distance adds at most jump_distance_mult, ramping in over jump_distance_span cells past a full jump
     private const double jump_distance_mult = 1.5;
     private const double jump_distance_span = 2;
@@ -48,7 +51,7 @@ public static class PerformanceCalculator
     /// <summary>
     /// Bumped when the shared difficulty math changes: both star ratings and pp get recalculated
     /// </summary>
-    public const int DIFFICULTY_VERSION = 5;
+    public const int DIFFICULTY_VERSION = 6;
 
     /// <summary>
     /// Bumped when only the star scale changes: star ratings get recalculated, pp doesn't
@@ -176,6 +179,9 @@ public static class PerformanceCalculator
 
             // How fast the cursor has to move, in cells per second. On its own this is what a slider is worth
             double value = distance / moveTime * 1000;
+
+            if (!stacked && distance < jump_distance)
+                value *= slider_bonus;
 
             // A real jump also counts its distance (capped, so wide but slow jumps don't outrun fast maps), and sharp
             // direction changes on top (a full reversal doubles it)
