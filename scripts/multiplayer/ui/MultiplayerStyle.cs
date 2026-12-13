@@ -138,6 +138,59 @@ public static class MultiplayerStyle
     }
 
     /// <summary>
+    /// Put a blur behind every see-through button under <paramref name="root"/> that isn't already on a panel (like
+    /// the home menu's buttons), shaped like the button's own box. The blur is a child drawn behind its button
+    /// </summary>
+    public static void BlurBehindButtons(Node root)
+    {
+        foreach (var child in root.GetChildren())
+        {
+            // Anything inside a filled panel already has a backdrop
+            if (child is Panel or PanelContainer && child is Control panel && hasBackdrop(panel, "panel"))
+                continue;
+
+            if (child is Button button && !button.Flat && button.GetNodeOrNull("BehindBlur") == null && hasBackdrop(button, "normal", true))
+            {
+                var shape = (StyleBoxFlat)button.GetThemeStylebox("normal");
+                var box = new StyleBoxFlat { BgColor = Colors.White, AntiAliasing = shape.AntiAliasing };
+                box.CornerRadiusTopLeft = shape.CornerRadiusTopLeft;
+                box.CornerRadiusTopRight = shape.CornerRadiusTopRight;
+                box.CornerRadiusBottomRight = shape.CornerRadiusBottomRight;
+                box.CornerRadiusBottomLeft = shape.CornerRadiusBottomLeft;
+
+                var blur = new Panel
+                {
+                    Name = "BehindBlur",
+                    ShowBehindParent = true,
+                    MouseFilter = Control.MouseFilterEnum.Ignore,
+                    Material = Blur(),
+                };
+                blur.AddThemeStyleboxOverride("panel", box);
+                blur.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+                blur.OffsetLeft = -shape.ExpandMarginLeft;
+                blur.OffsetTop = -shape.ExpandMarginTop;
+                blur.OffsetRight = shape.ExpandMarginRight;
+                blur.OffsetBottom = shape.ExpandMarginBottom;
+                button.AddChild(blur, false, Node.InternalMode.Front);
+                continue;
+            }
+
+            BlurBehindButtons(child);
+        }
+    }
+
+    /// <summary>
+    /// Whether a control's box is a see-through fill (for buttons) or a solid enough fill to sit on (for panels)
+    /// </summary>
+    private static bool hasBackdrop(Control control, string style, bool seeThrough = false)
+    {
+        if (control.GetThemeStylebox(style) is not StyleBoxFlat { DrawCenter: true } box)
+            return false;
+
+        return seeThrough ? box.BgColor.A is > 0.05f and < 0.95f : box.BgColor.A >= 0.3f || control.Material != null;
+    }
+
+    /// <summary>
     /// The blur behind see-through panels, at a brightness
     /// </summary>
     public static ShaderMaterial Blur(float brightness = 1)

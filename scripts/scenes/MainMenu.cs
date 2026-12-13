@@ -32,6 +32,9 @@ public partial class MainMenu : BaseScene
     {
         base._Ready();
 
+        // The menu's see-through buttons blur what's behind them, like its panels
+        Callable.From(() => MultiplayerStyle.BlurBehindButtons(this)).CallDeferred();
+
         menuHolder = GetNode<Panel>("Menus");
 
         HomeMenu = menuHolder.GetNode<Panel>("Home");

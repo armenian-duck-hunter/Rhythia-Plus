@@ -15,6 +15,23 @@ public static class Changelog
     public static readonly Release[] RELEASES =
     [
         new(
+            "0.4.6",
+            "Fairer pp for speed changes and jump bursts",
+            [
+                new(
+                    "pp",
+                    [
+                        "Maps are now rated from their notes at the speed you play, instead of an estimate",
+                        "Slowed-down plays are worth much less and sped-up plays much more, like a map that hard",
+                        "Jumps out of stacked notes and stacked bursts are no longer overrated",
+                        "Star ratings and your existing plays are recalculated",
+                    ]
+                ),
+                new("Song Select", ["The selected map's stars, difficulty graph and results use its real rating at your speed"]),
+                new("Interface", ["See-through menu buttons blur what's behind them"]),
+            ]
+        ),
+        new(
             "0.4.5",
             "A new results screen and speed-rated pp",
             [

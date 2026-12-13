@@ -38,7 +38,7 @@ public partial class Attempt : RefCounted
     /// </summary>
     public double Stars;
 
-    public double StarsAtSpeed => PerformanceCalculator.StarsAtSpeed(Stars, Speed);
+    public double StarsAtSpeed;
     public double PrecisionSum = 0;
 
     /// <summary>
@@ -51,6 +51,11 @@ public partial class Attempt : RefCounted
     /// </summary>
     public bool[] HitNotes = [];
     private int[] noteOrder = [];
+
+    /// <summary>
+    /// The map's notes as they play at this play's speed, which is what pp rates
+    /// </summary>
+    private Note[] notesAtSpeed = [];
 
     // The whole map's difficulty, pp scales by how much of it has been cleared
     private double fullRaw = 0;
@@ -82,7 +87,7 @@ public partial class Attempt : RefCounted
 
         PP =
             PerformanceCalculator.CalculateCleared(
-                Map.Notes,
+                notesAtSpeed,
                 HitNotes,
                 fullRaw,
                 fullMass,
@@ -90,7 +95,6 @@ public partial class Attempt : RefCounted
                 Hits,
                 WeightedMisses,
                 PrecisionSum,
-                Speed,
                 noteOrder
             ) * PerformanceCalculator.ModifierMultiplier(Modifiers);
     }
@@ -185,8 +189,10 @@ public partial class Attempt : RefCounted
         HasHealthModifier = Modifiers.Any(mod => mod is IHealthModifier);
         Stars = PerformanceCalculator.StarRating(map);
         HitNotes = new bool[map.Notes.Length];
-        noteOrder = PerformanceCalculator.TimeOrder(map.Notes);
-        (fullRaw, fullMass) = PerformanceCalculator.Analyze(map.Notes, null, noteOrder);
+        notesAtSpeed = PerformanceCalculator.AtSpeed(map.Notes, speed);
+        noteOrder = PerformanceCalculator.TimeOrder(notesAtSpeed);
+        (fullRaw, fullMass) = PerformanceCalculator.Analyze(notesAtSpeed, null, noteOrder);
+        StarsAtSpeed = PerformanceCalculator.Stars(fullRaw);
         MissWeights = PerformanceCalculator.MissWeights(map.Notes);
         Objects[typeof(Note)] = [.. map.Notes];
         HitsInfo = IsReplay ? Replays[0].Notes : new float[Map.Notes.Length];

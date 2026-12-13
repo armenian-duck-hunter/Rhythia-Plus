@@ -112,13 +112,13 @@ public partial class DifficultyGraph : Control
     public static (List<(double Ms, double Stars)> Sections, double Length, double Overall) Compute(Map map, double speed)
     {
         var notes = map.Notes;
-        var sections = PerformanceCalculator
-            .SectionStars(notes)
-            .Select(section => (section.Ms, Stars: PerformanceCalculator.StarsAtSpeed(section.Stars, speed)))
-            .ToList();
+        var atSpeed = PerformanceCalculator.AtSpeed(notes, speed);
+
+        // Rated with the notes as they play at that speed, then placed back on the map's own timeline
+        var sections = PerformanceCalculator.SectionStars(atSpeed).Select(section => (Ms: section.Ms * speed, section.Stars)).ToList();
 
         double length = Math.Max(map.Length, notes.Length > 0 ? notes.Max(note => note.Millisecond) : 0);
-        double overall = PerformanceCalculator.StarsAtSpeed(PerformanceCalculator.StarRating(notes), speed);
+        double overall = PerformanceCalculator.StarRating(atSpeed);
 
         return (sections, length, overall);
     }

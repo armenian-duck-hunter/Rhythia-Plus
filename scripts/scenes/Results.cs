@@ -146,7 +146,7 @@ public partial class Results : BaseScene
         margin.AddChild(column);
 
         var map = attempt.Map;
-        double stars = PerformanceCalculator.StarsAtSpeed(PerformanceCalculator.StarRating(map.Notes), attempt.Speed);
+        double stars = attempt.StarsAtSpeed;
 
         // Header: title, status, map info, speed and modifiers
         var header = new HBoxContainer();

@@ -29,6 +29,11 @@ public static class PerformanceCalculator
     private const double rate_floor = 0.7;
     private const double rate_floor_ref = 18;
     private const double section_ms = 400;
+
+    // Notes this close to the previous one are a stack (the same spot). A stack's later notes can be hit early, within
+    // the hit window, so a jump out of a stack gets the extra time, and stacked notes count for less toward density
+    private const double stack_distance = 0.25;
+    private const double stack_rate_weight = 0.35;
     private const double section_weight = 0.95;
 
     // Raw difficulty to stars: Easy's median lands near 1.7, Insane's at 4.85, Illogical's near 9.8, the hardest
@@ -43,7 +48,7 @@ public static class PerformanceCalculator
     /// <summary>
     /// Bumped when the shared difficulty math changes: both star ratings and pp get recalculated
     /// </summary>
-    public const int DIFFICULTY_VERSION = 4;
+    public const int DIFFICULTY_VERSION = 5;
 
     /// <summary>
     /// Bumped when only the star scale changes: star ratings get recalculated, pp doesn't
@@ -53,10 +58,10 @@ public static class PerformanceCalculator
     /// <summary>
     /// Bumped when only the pp formula changes: plays get recalculated, star ratings don't
     /// </summary>
-    public const int PP_VERSION = 9;
+    public const int PP_VERSION = 10;
 
-    // Measured across the map library: at 1.5x the difficulty math gives ~1.4x the stars
-    private const double speed_star_exponent = 0.82;
+    // Measured across the map library by rating maps' notes at other speeds: raw difficulty grows about as speed^1.45
+    private const double speed_raw_exponent = 1.45;
 
     // pp, from the difficulty of the notes actually hit, on its own curve (independent of the star scale)
     private const double pp_multiplier = 2.5;
@@ -140,6 +145,14 @@ public static class PerformanceCalculator
         Vector2? previousMove = null;
         int windowStart = 0;
 
+        // Running note density: stacked notes count as a fraction of a note
+        double[] rateWeights = new double[sorted.Length];
+        rateWeights[0] = 1;
+        double rateSum = 1;
+
+        // When the cursor arrived at the spot of the current stack
+        double stackStart = sorted[0].Millisecond;
+
         for (int i = 1; i < sorted.Length; i++)
         {
             var note = sorted[i];
@@ -149,8 +162,20 @@ public static class PerformanceCalculator
             var move = new Vector2(note.X - previous.X, note.Y - previous.Y);
             double distance = move.Length();
 
+            bool stacked = distance < stack_distance;
+
+            // A jump out of a stack: the stack's last note can be hit up to a hit window early (but not before the
+            // cursor got there), so the cursor can leave sooner than the note gap suggests
+            double moveTime = dt;
+
+            if (!stacked && previous.Millisecond > stackStart)
+                moveTime = Math.Max(min_gap_ms, note.Millisecond - Math.Max(stackStart, previous.Millisecond - Constants.HIT_WINDOW));
+
+            if (!stacked)
+                stackStart = note.Millisecond;
+
             // How fast the cursor has to move, in cells per second. On its own this is what a slider is worth
-            double value = distance / dt * 1000;
+            double value = distance / moveTime * 1000;
 
             // A real jump also counts its distance (capped, so wide but slow jumps don't outrun fast maps), and sharp
             // direction changes on top (a full reversal doubles it)
@@ -170,10 +195,13 @@ public static class PerformanceCalculator
 
             // Sustained note density counts on its own: fast streams of small jumps rate high even though the cursor
             // barely moves, while sparse maps count for less
-            while (sorted[windowStart].Millisecond <= note.Millisecond - rate_window_ms)
-                windowStart++;
+            rateWeights[i] = stacked ? stack_rate_weight : 1;
+            rateSum += rateWeights[i];
 
-            double rate = i - windowStart + 1;
+            while (sorted[windowStart].Millisecond <= note.Millisecond - rate_window_ms)
+                rateSum -= rateWeights[windowStart++];
+
+            double rate = rateSum;
             value *= 1 + rate_bonus * Math.Min(1, rate / rate_bonus_ref);
             value *= Math.Max(rate_floor, Math.Min(1, rate / rate_floor_ref));
 
@@ -262,49 +290,66 @@ public static class PerformanceCalculator
     }
 
     /// <summary>
-    /// Star rating at a speed multiplier, from the 1x rating
+    /// Estimated star rating at a speed, from the 1x rating alone, for lists where re-rating every map would be too
+    /// slow. Raw difficulty grows with speed about as speed^1.45 across the map library, so the estimate scales raw
+    /// rather than stars (which would ignore the star curve's soft cap). The selected map uses
+    /// <see cref="StarRating(IReadOnlyList{Note}, double)"/> instead
     /// </summary>
-    public static double StarsAtSpeed(double stars, double speed) => stars * Math.Pow(Math.Max(speed, 0.01), speed_star_exponent);
+    public static double StarsAtSpeed(double stars, double speed) =>
+        Math.Abs(speed - 1) < 1e-6 ? stars : Stars(rawForStars(stars) * Math.Pow(Math.Max(speed, 0.01), speed_raw_exponent));
 
     /// <summary>
-    /// Raw difficulty at a speed: the raw value whose star rating matches the map's rating at that speed, so pp
-    /// follows the same speed curve as the stars shown in song select
+    /// The notes as they play at a speed: the same notes, closer together or further apart in time. Rating these is
+    /// how a map is rated at a speed, for pp and the selected map's stars
     /// </summary>
-    public static double RawAtSpeed(double raw, double speed)
+    public static Note[] AtSpeed(IReadOnlyList<Note> notes, double speed)
     {
-        if (raw <= 0 || Math.Abs(speed - 1) < 1e-6)
-            return raw;
+        if (Math.Abs(speed - 1) < 1e-6)
+            return [.. notes];
 
-        double target = StarsAtSpeed(Stars(raw), speed);
+        return [.. notes.Select(note => new Note(note.Index, (int)Math.Round(note.Millisecond / speed), note.X, note.Y))];
+    }
 
-        // Stars rises steadily with raw, so search for the raw that gives the target rating
+    /// <summary>
+    /// A map's star rating at a speed, from its notes rated at that speed
+    /// </summary>
+    public static double StarRating(IReadOnlyList<Note> notes, double speed) => Stars(Difficulty(AtSpeed(notes, speed)));
+
+    /// <summary>
+    /// How much a speed changes a map's pp: its full pp rated at that speed over its full pp at 1x
+    /// </summary>
+    public static double SpeedMultiplier(IReadOnlyList<Note> notes, double raw, double speed)
+    {
+        double normal = MaxPP(raw, notes.Count);
+
+        return normal > 0 ? MaxPP(Difficulty(AtSpeed(notes, speed)), notes.Count) / normal : speed;
+    }
+
+    /// <summary>
+    /// The raw difficulty with this star rating (stars rise steadily with raw, so a search finds it)
+    /// </summary>
+    private static double rawForStars(double stars)
+    {
+        if (stars <= 0)
+            return 0;
+
         double low = 0;
-        double high = Math.Max(raw, 1);
+        double high = insane_raw;
 
-        while (Stars(high) < target && high < 1e12)
+        while (Stars(high) < stars && high < 1e12)
             high *= 2;
 
-        for (int i = 0; i < 80; i++)
+        for (int i = 0; i < 60; i++)
         {
             double middle = (low + high) / 2;
 
-            if (Stars(middle) < target)
+            if (Stars(middle) < stars)
                 low = middle;
             else
                 high = middle;
         }
 
         return (low + high) / 2;
-    }
-
-    /// <summary>
-    /// How much a speed changes a map's pp: its full pp rated at that speed over its full pp at 1x
-    /// </summary>
-    public static double SpeedMultiplier(double raw, int noteCount, double speed)
-    {
-        double normal = MaxPP(raw, noteCount);
-
-        return normal > 0 ? MaxPP(RawAtSpeed(raw, speed), noteCount) / normal : speed;
     }
 
     /// <summary>
@@ -375,7 +420,8 @@ public static class PerformanceCalculator
     private const double hit_difficulty_exponent = 0.3;
 
     /// <summary>
-    /// pp for the notes hit: the map's clean pass pp, scaled by how much of the map was cleared (so holding combo
+    /// pp for the notes hit, with <paramref name="notes"/> as they played at the play's speed (see <see cref="AtSpeed"/>)
+    /// and the full map rated the same way: the map's clean pass pp, scaled by how much of the map was cleared (so holding combo
     /// through a hard early section doesn't earn most of it) and by how much of its difficulty was hit (so skipping
     /// the hard sections earns little), then precision and misses. A clean pass is worth the full amount
     /// </summary>
@@ -388,7 +434,6 @@ public static class PerformanceCalculator
         uint hits,
         double weightedMisses,
         double precisionSum,
-        double speed,
         int[] order = null
     )
     {
@@ -397,15 +442,14 @@ public static class PerformanceCalculator
 
         var (raw, mass) = Analyze(notes, hit, order);
 
-        // The map is rated at the speed it was played at
-        double fullPP = MaxPP(RawAtSpeed(fullRaw, speed), notes.Count);
+        double fullPP = MaxPP(fullRaw, notes.Count);
 
         if (fullPP <= 0)
             return 0;
 
         double coverage =
             (1 - coverage_note_share) * Math.Clamp(mass / fullMass, 0, 1) + coverage_note_share * Math.Clamp((double)hits / notes.Count, 0, 1);
-        double hitDifficulty = Math.Pow(Math.Clamp(MaxPP(RawAtSpeed(raw, speed), notes.Count) / fullPP, 0, 1), hit_difficulty_exponent);
+        double hitDifficulty = Math.Pow(Math.Clamp(MaxPP(raw, notes.Count) / fullPP, 0, 1), hit_difficulty_exponent);
 
         return Calculate(fullPP, judged, hits, weightedMisses, precisionSum) * coverage * hitDifficulty;
     }

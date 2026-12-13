@@ -400,7 +400,8 @@ public static class PPDatabase
 
         // Stars for display come from the whole map, pp only from the notes that were hit
         double stars = PerformanceCalculator.StarRating(notes);
-        var (fullRaw, fullMass) = PerformanceCalculator.Analyze(notes);
+        var notesAtSpeed = PerformanceCalculator.AtSpeed(notes, replay.Speed);
+        var (fullRaw, fullMass) = PerformanceCalculator.Analyze(notesAtSpeed);
 
         return new Play
         {
@@ -411,7 +412,7 @@ public static class PPDatabase
             Difficulty = map.Difficulty,
             Stars = stars,
             PP =
-                PerformanceCalculator.CalculateCleared(notes, hit, fullRaw, fullMass, notes.Length, hits, weightedMisses, precisionSum, replay.Speed)
+                PerformanceCalculator.CalculateCleared(notesAtSpeed, hit, fullRaw, fullMass, notes.Length, hits, weightedMisses, precisionSum)
                 * PerformanceCalculator.ModifierMultiplier(replay.Mods),
             Score = score,
             Accuracy = accuracy,

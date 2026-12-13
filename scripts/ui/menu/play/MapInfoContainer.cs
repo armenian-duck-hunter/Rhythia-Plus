@@ -167,6 +167,26 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
     private string rawMap;
     private double rawValue;
+    private (string Map, double Speed, double Stars)? speedStars;
+
+    /// <summary>
+    /// The selected map's stars at the chosen speed, rated from its notes at that speed (the list only estimates)
+    /// </summary>
+    private double selectedStars(double rating)
+    {
+        double speed = Lobby.Speed;
+
+        if (Map == null || Math.Abs(speed - 1) < 1e-6)
+            return rating;
+
+        if (speedStars is not var (map, cachedSpeed, cached) || map != Map.Name || Math.Abs(cachedSpeed - speed) > 1e-6)
+        {
+            cached = PerformanceCalculator.StarRating(Map.Notes, speed);
+            speedStars = (Map.Name, speed, cached);
+        }
+
+        return cached;
+    }
 
     /// <summary>
     /// How much the speed changes this map's pp. Its raw difficulty is worked out once per map
@@ -182,7 +202,7 @@ public partial class MapInfoContainer : Panel, ISkinnable
             rawValue = PerformanceCalculator.Analyze(Map.Notes).Raw;
         }
 
-        return PerformanceCalculator.SpeedMultiplier(rawValue, Map.Notes.Length, speed);
+        return PerformanceCalculator.SpeedMultiplier(Map.Notes, rawValue, speed);
     }
 
     private void updatePPMultiplier()
@@ -226,6 +246,7 @@ public partial class MapInfoContainer : Panel, ISkinnable
     {
         mainLabelFormat = mainLabel.Text;
         setupPPMultiplier();
+        Callable.From(() => MultiplayerStyle.BlurBehindButtons(this)).CallDeferred();
 
         Lobby.Instance.SpeedChanged += _ =>
         {
@@ -694,9 +715,7 @@ public partial class MapInfoContainer : Panel, ISkinnable
             return;
 
         double? stars = StarRatingCache.Get(Map);
-        mainLabel.Text = stars is double rating
-            ? $"{mainLabelBase}\n[color=#ffd166]{PerformanceCalculator.StarsAtSpeed(rating, Lobby.Speed):F2}★[/color]"
-            : mainLabelBase;
+        mainLabel.Text = stars is double rating ? $"{mainLabelBase}\n[color=#ffd166]{selectedStars(rating):F2}★[/color]" : mainLabelBase;
     }
 
     public void LoadLeaderboard(Map map)
