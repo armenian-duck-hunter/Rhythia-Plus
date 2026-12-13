@@ -34,7 +34,22 @@ public partial class Results : BaseScene
         holder.GetNode<Label>("Title").Text = (attempt.IsReplay ? "[REPLAY] " : "") + attempt.Map.PrettyTitle;
         holder.GetNode<Label>("Difficulty").Text = attempt.Map.DifficultyName;
         holder.GetNode<Label>("Mappers").Text = $"by {attempt.Map.PrettyMappers}";
-        holder.GetNode<Label>("Accuracy").Text = $"{attempt.Accuracy:F2}%";
+        var accuracyLabel = holder.GetNode<Label>("Accuracy");
+        accuracyLabel.Text = $"{attempt.Accuracy:F2}%";
+
+        // Aim accuracy under it
+        var aimLabel = holder.GetNodeOrNull<Label>("AimAccuracy");
+
+        if (aimLabel == null)
+        {
+            aimLabel = new Label { Name = "AimAccuracy", MouseFilter = Control.MouseFilterEnum.Ignore };
+            aimLabel.AddThemeFontSizeOverride("font_size", 18);
+            aimLabel.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.65f));
+            holder.AddChild(aimLabel);
+        }
+
+        aimLabel.Text = $"Aim accuracy: {attempt.AimAccuracy:F2}%";
+        aimLabel.Position = accuracyLabel.Position + new Vector2(4, accuracyLabel.Size.Y - 6);
         holder.GetNode<Label>("Score").Text = $"{Util.String.PadMagnitude(attempt.Score)}";
         holder.GetNode<Label>("Hits").Text = $"{Util.String.PadMagnitude(attempt.Hits)} / {Util.String.PadMagnitude(attempt.Sum)}";
         holder.GetNode<Label>("Status").Text =

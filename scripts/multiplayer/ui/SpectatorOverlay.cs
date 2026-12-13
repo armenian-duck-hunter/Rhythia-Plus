@@ -71,7 +71,8 @@ public partial class SpectatorOverlay : CanvasLayer
         }
 
         nameLabel.Text = player.Name;
-        statsLabel.Text = $"{player.Score:N0}  ·  {player.Accuracy:F2}%  ·  {player.Combo}x  ·  {player.PP:N0}pp";
+        statsLabel.Text =
+            $"{player.Score:N0}  ·  {player.Accuracy:F2}%  ·  Aim accuracy: {player.AimAccuracy:F2}%  ·  {player.Combo}x  ·  {player.PP:N0}pp";
         hintLabel.Visible = Lobby.Spectatable.Count > 1;
     }
 

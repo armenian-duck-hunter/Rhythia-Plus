@@ -4,6 +4,20 @@ using Godot;
 public partial class PanelRight : UIComponent
 {
     private SubViewport viewport;
+    private Label aimAccuracy;
+
+    private void placeAimAccuracy()
+    {
+        if (aimAccuracy == null)
+            return;
+
+        aimAccuracy.ResetSize();
+        aimAccuracy.Position = new Vector2(
+            accuracy.Position.X + (accuracy.Size.X - aimAccuracy.Size.X) / 2,
+            accuracy.Position.Y + accuracy.Size.Y - 4
+        );
+    }
+
     private Label accuracy,
         hits,
         misses,
@@ -30,6 +44,28 @@ public partial class PanelRight : UIComponent
         viewport.GetNode<TextureRect>("MissesIcon").Texture = SkinManager.Instance.Skin.MissesImage;
 
         accuracy = viewport.GetNode<Label>("Accuracy");
+
+        // Aim accuracy, small, just under the main percentage. Init runs for every play, so the label is made once
+        // and reused
+        aimAccuracy = viewport.GetNodeOrNull<Label>("AimAccuracy");
+
+        if (aimAccuracy == null)
+        {
+            aimAccuracy = (Label)accuracy.Duplicate();
+            aimAccuracy.Name = "AimAccuracy";
+
+            if (accuracy.LabelSettings?.Duplicate() is LabelSettings aimSettings)
+            {
+                aimSettings.FontSize = Math.Max(8, aimSettings.FontSize / 2);
+                aimSettings.FontColor = new Color(aimSettings.FontColor, aimSettings.FontColor.A * 0.7f);
+                aimAccuracy.LabelSettings = aimSettings;
+            }
+
+            viewport.AddChild(aimAccuracy);
+            accuracy.Resized += placeAimAccuracy;
+        }
+
+        Callable.From(placeAimAccuracy).CallDeferred();
         hits = viewport.GetNode<Label>("Hits");
         misses = viewport.GetNode<Label>("Misses");
         simpleMisses = viewport.GetNode<Label>("SimpleMisses");
@@ -85,6 +121,7 @@ public partial class PanelRight : UIComponent
     public void OnStatsUpdated(Attempt attempt)
     {
         accuracy.Text = $"{(attempt.Hits + attempt.Misses == 0 ? "100.00" : $"{attempt.Accuracy:F2}")}%";
+        aimAccuracy.Text = $"AIM %: {attempt.AimAccuracy:F2}";
         hits.Text = $"{attempt.Hits}";
         misses.Text = $"{attempt.Misses}";
         simpleMisses.Text = $"{attempt.Misses}";

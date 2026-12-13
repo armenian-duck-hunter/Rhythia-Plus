@@ -14,6 +14,35 @@ public static class Changelog
     public static readonly Release[] RELEASES =
     [
         new(
+            "0.4.1",
+            "Difficulty graphs, modifier pp and aim accuracy",
+            [
+                new(
+                    "Song Select",
+                    [
+                        "New DIFFICULTY button: a graph of the map's star rating over the song, hover for each stretch",
+                        "The total pp multiplier (speed and modifiers) shows next to the Speed and Modifiers titles",
+                    ]
+                ),
+                new(
+                    "Modifier pp",
+                    [
+                        "Modifiers now give bonus pp: Strobe +30%, Vortex +10%, Ghost +10%, Earthquake +5%, Chaos +2.5%",
+                        "Bonuses add together, and No Fail and Autoplay give no pp",
+                        "Your existing modded plays are recalculated with the bonus",
+                    ]
+                ),
+                new(
+                    "Aim Accuracy",
+                    [
+                        "A second accuracy for how close to the middle of the notes you hit, the same precision pp uses",
+                        "Shown under the main accuracy in game, on results, replays, leaderboards and multiplayer",
+                    ]
+                ),
+                new("Fixes", ["Dragging notes in the editor keeps working if the mouse leaves the editor and comes back"]),
+            ]
+        ),
+        new(
             "0.4.0",
             "The map editor",
             [

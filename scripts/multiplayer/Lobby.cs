@@ -60,7 +60,7 @@ public partial class Lobby : Node
 
     public const int DEFAULT_PORT = 7777;
     public const int MAX_PLAYERS = 16;
-    private const int protocol_version = 6;
+    private const int protocol_version = 7;
     private const int chunk_size = 64 * 1024;
     private const int chunks_per_frame = 8;
     private const long max_map_bytes = 512L * 1024 * 1024;
@@ -889,6 +889,7 @@ public partial class Lobby : Node
             incoming.Accuracy = existing.Accuracy;
             incoming.Progress = existing.Progress;
             incoming.PP = existing.PP;
+            incoming.AimAccuracy = existing.AimAccuracy;
         }
 
         Players = roster;
@@ -1311,7 +1312,7 @@ public partial class Lobby : Node
 
         double pp = attempt.PP;
         string key =
-            $"{currentMatchId}|{attempt.Score}|{attempt.Combo}|{localMaxCombo}|{attempt.Misses}|{attempt.Alive}|{finished}|{progress:F2}|{pp:F1}";
+            $"{currentMatchId}|{attempt.Score}|{attempt.Combo}|{localMaxCombo}|{attempt.Misses}|{attempt.Alive}|{finished}|{progress:F2}|{pp:F1}|{attempt.AimAccuracy:F2}";
 
         if (key == lastStatsKey)
             return;
@@ -1330,7 +1331,8 @@ public partial class Lobby : Node
             progress,
             attempt.Alive,
             finished,
-            pp
+            pp,
+            attempt.AimAccuracy
         );
 
         // Downloads wait until we're done playing, catch up on the next map now
@@ -1349,10 +1351,11 @@ public partial class Lobby : Node
         double progress,
         bool alive,
         bool finished,
-        double pp
+        double pp,
+        double aim
     )
     {
-        applyStats(matchId, score, combo, maxCombo, misses, accuracy, progress, alive, finished, pp);
+        applyStats(matchId, score, combo, maxCombo, misses, accuracy, progress, alive, finished, pp, aim);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = true, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -1366,10 +1369,11 @@ public partial class Lobby : Node
         double progress,
         bool alive,
         bool finished,
-        double pp
+        double pp,
+        double aim
     )
     {
-        applyStats(matchId, score, combo, maxCombo, misses, accuracy, progress, alive, finished, pp);
+        applyStats(matchId, score, combo, maxCombo, misses, accuracy, progress, alive, finished, pp, aim);
     }
 
     private void applyStats(
@@ -1382,7 +1386,8 @@ public partial class Lobby : Node
         double progress,
         bool alive,
         bool finished,
-        double pp
+        double pp,
+        double aim
     )
     {
         // Stats from a previous match can still be in flight when a new one starts; applying them would
@@ -1410,6 +1415,7 @@ public partial class Lobby : Node
         player.Alive = alive;
         player.Finished = finished;
         player.PP = pp;
+        player.AimAccuracy = aim;
 
         if (finished)
             recheckSkipVotes();

@@ -67,8 +67,8 @@ public partial class MapEditorGrid(MapEditor editor) : Control
 
         if (@event is InputEventMouseMotion motion)
         {
+            // Dragging is followed in _Input, so it keeps working outside this control
             hover = toGrid(motion.Position);
-            drag(hover.Value);
             return;
         }
 
@@ -229,6 +229,31 @@ public partial class MapEditorGrid(MapEditor editor) : Control
             editor.SortAndRefresh();
 
         dragging = null;
+    }
+
+    // While dragging, follow the mouse anywhere (even outside this control or the window), and finish the drag even
+    // if the button was let go somewhere this control never heard about
+    public override void _Input(InputEvent @event)
+    {
+        if (!(dragging != null))
+            return;
+
+        switch (@event)
+        {
+            case InputEventMouseMotion:
+                drag(toGrid(GetLocalMousePosition()));
+                break;
+
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }:
+                release();
+                break;
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if ((dragging != null) && !Input.IsMouseButtonPressed(MouseButton.Left))
+            release();
     }
 
     private EditorNote noteAtPlayhead(Vector2 at)

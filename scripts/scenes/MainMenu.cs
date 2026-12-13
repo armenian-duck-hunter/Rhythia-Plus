@@ -18,7 +18,7 @@ public partial class MainMenu : BaseScene
     /// A full screen panel (like your pp plays) is covering the menus, so they shouldn't take input
     /// </summary>
     public static bool OverlayOpen =>
-        ChangelogPanel.IsOpen || MapEditor.IsOpen || (SceneManager.Scene is MainMenu menu && menu.PPPanel?.Shown == true);
+        ChangelogPanel.IsOpen || MapEditor.IsOpen || DifficultyGraph.IsOpen || (SceneManager.Scene is MainMenu menu && menu.PPPanel?.Shown == true);
     private Button ppButton;
     public Panel TopBar;
     public JukeboxPanel Jukebox;

@@ -9,6 +9,8 @@ public class VortexModifier : Modifier, IObjectRenderModifier<Note>
 
     public override bool Rankable => true;
 
+    public override double PPBonus => 0.1;
+
     public override double ScoreMultiplier => 1.02;
 
     public void ModifyRenderObject(Note note, Attempt attempt)

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using Godot;
 
 public partial class MapInfoContainer : Panel, ISkinnable
@@ -129,9 +131,83 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
     private ShaderMaterial outlineMaterial;
 
+    // The total pp multiplier (speed x modifier bonuses), shown just right of both the "Modifiers" and "Speed" titles
+    private readonly List<(Label title, Label multiplier)> ppMultipliers = [];
+
+    private void setupPPMultiplier()
+    {
+        foreach (string section in new[] { "Modifiers", "Speed" })
+        {
+            var title = GetNodeOrNull<Label>($"Actions/ScrollContainer/Holder/{section}/Label");
+
+            if (title == null)
+                continue;
+
+            var multiplier = new Label
+            {
+                MouseFilter = MouseFilterEnum.Pass,
+                VerticalAlignment = VerticalAlignment.Center,
+                CustomMinimumSize = title.CustomMinimumSize,
+                TooltipText = "Total pp multiplier: your speed times the modifier bonuses (which add together)",
+            };
+
+            if (title.LabelSettings?.Duplicate() is LabelSettings settings)
+            {
+                settings.FontSize = Math.Max(10, settings.FontSize - 2);
+                multiplier.LabelSettings = settings;
+            }
+
+            title.GetParent().AddChild(multiplier);
+            title.Resized += updatePPMultiplier;
+            ppMultipliers.Add((title, multiplier));
+        }
+
+        Lobby.Instance.ModifiersChanged += _ => updatePPMultiplier();
+        Lobby.Instance.SpeedChanged += _ => updatePPMultiplier();
+        Callable.From(updatePPMultiplier).CallDeferred();
+    }
+
+    private void updatePPMultiplier()
+    {
+        var modifiers = Lobby.Modifiers;
+        bool ranked = modifiers.All(mod => mod.Rankable);
+
+        // pp scales with speed, and the modifier bonuses add on top
+        double total = PerformanceCalculator.ModifierMultiplier(modifiers) * Lobby.Speed;
+
+        string text = ranked ? $"{total:0.0##}x pp" : "No pp";
+        var color =
+            !ranked ? new Color(1f, 0.45f, 0.45f)
+            : total > 1.0005 ? new Color(0.45f, 0.95f, 0.55f)
+            : total < 0.9995 ? new Color(1f, 0.75f, 0.4f)
+            : new Color(1, 1, 1, 0.45f);
+
+        foreach (var (title, multiplier) in ppMultipliers)
+        {
+            if (!IsInstanceValid(title) || !IsInstanceValid(multiplier))
+                continue;
+
+            multiplier.Text = text;
+
+            if (multiplier.LabelSettings != null)
+                multiplier.LabelSettings.FontColor = color;
+            else
+                multiplier.AddThemeColorOverride("font_color", color);
+
+            // Sits just after the centered title text
+            var font = title.LabelSettings?.Font ?? title.GetThemeFont("font");
+            int size = title.LabelSettings?.FontSize ?? title.GetThemeFontSize("font_size");
+            float textWidth = font.GetStringSize(title.Text, HorizontalAlignment.Left, -1, size).X;
+
+            multiplier.Position = title.Position + new Vector2(title.Size.X / 2 + textWidth / 2 + 10, 0);
+            multiplier.Size = new Vector2(multiplier.GetMinimumSize().X, title.Size.Y);
+        }
+    }
+
     public override void _Ready()
     {
         mainLabelFormat = mainLabel.Text;
+        setupPPMultiplier();
 
         Lobby.Instance.SpeedChanged += _ =>
         {
@@ -173,6 +249,21 @@ public partial class MapInfoContainer : Panel, ISkinnable
         };
         editButton.AddThemeFontSizeOverride("font_size", 13);
         editButton.Pressed += () => MapEditor.OpenMap(Map);
+
+        // The difficulty spike graph for the selected map
+        var graphButton = new Button
+        {
+            Text = "DIFFICULTY",
+            TooltipText = "Show where the hard parts of this map are",
+            FocusMode = FocusModeEnum.None,
+            MouseDefaultCursorShape = CursorShape.PointingHand,
+            Theme = exportButton.Theme,
+            CustomMinimumSize = new Vector2(0, exportButton.Size.Y),
+        };
+        graphButton.AddThemeFontSizeOverride("font_size", 13);
+        graphButton.Pressed += () => DifficultyGraph.Open(Map);
+        exportButton.GetParent().AddChild(graphButton);
+        exportButton.GetParent().MoveChild(graphButton, exportButton.GetIndex());
         exportButton.GetParent().AddChild(editButton);
         exportButton.GetParent().MoveChild(editButton, exportButton.GetIndex());
 

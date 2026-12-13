@@ -9,6 +9,8 @@ public class ChaosModifier : Modifier, IObjectRenderModifier<Note>
 
     public override bool Rankable => true;
 
+    public override double PPBonus => 0.025;
+
     public override double ScoreMultiplier => 1.015;
 
     private FastNoiseLite noise = new();

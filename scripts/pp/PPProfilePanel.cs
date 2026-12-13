@@ -187,7 +187,7 @@ public partial class PPProfilePanel : Control
 
         string mods = play.Mods.Length > 0 ? $"  ·  {string.Join(", ", play.Mods)}" : "";
         var line = S.Label(
-            $"{play.DifficultyName}  ·  {PerformanceCalculator.StarsAtSpeed(play.Stars, play.Speed):F2}★  ·  {play.Accuracy:F2}%  ·  {play.Speed:0.00}x{mods}  ·  {Util.String.FormatUnixTimePretty(Time.GetUnixTimeFromSystem(), play.Time)}",
+            $"{play.DifficultyName}  ·  {PerformanceCalculator.StarsAtSpeed(play.Stars, play.Speed):F2}★  ·  {play.Accuracy:F2}%  ·  Aim accuracy: {play.Precision * 100:F2}%  ·  {play.Speed:0.00}x{mods}  ·  {Util.String.FormatUnixTimePretty(Time.GetUnixTimeFromSystem(), play.Time)}",
             13,
             S.REGULAR,
             S.DIM
@@ -267,17 +267,21 @@ public partial class PPProfilePanel : Control
         grid.AddThemeConstantOverride("v_separation", 10);
         details.AddChild(grid);
 
-        void stat(string caption, string value)
+        void stat(string caption, string value, string note = null)
         {
             var column = new VBoxContainer();
             column.AddThemeConstantOverride("separation", 0);
             column.AddChild(S.Label(caption, 11, S.BOLD, S.FAINT));
             column.AddChild(S.Label(value, 20, S.BOLD));
+
+            if (note != null)
+                column.AddChild(S.Label(note, 12, S.REGULAR, S.DIM));
+
             grid.AddChild(column);
         }
 
         stat("SCORE", $"{play.Score:N0}");
-        stat("ACCURACY", $"{play.Accuracy:F2}%");
+        stat("ACCURACY", $"{play.Accuracy:F2}%", $"Aim accuracy: {play.Precision * 100:F2}%");
         stat("PRECISION", $"{play.Precision * 100:F1}%");
         stat("MISSES", $"{play.Misses}");
         stat("HITS", $"{play.Hits:N0}");

@@ -8,6 +8,8 @@ public class GhostModifier : Modifier, IObjectRenderModifier<Note>
 
     public override bool Rankable => true;
 
+    public override double PPBonus => 0.1;
+
     public override double ScoreMultiplier => 1.03;
 
     public override void Activate(Attempt attempt)

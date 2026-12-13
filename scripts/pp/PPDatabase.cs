@@ -81,6 +81,15 @@ public static class PPDatabase
         }
     }
 
+    /// <summary>
+    /// Aim accuracy (average precision, 0 to 100) of a recorded play, if it has one
+    /// </summary>
+    public static double? GetAimAccuracy(string attemptId)
+    {
+        lock (store_lock)
+            return store?.Plays.FirstOrDefault(play => play.AttemptId == attemptId)?.Precision * 100;
+    }
+
     public static double? GetPP(string attemptId)
     {
         lock (store_lock)
@@ -401,17 +410,9 @@ public static class PPDatabase
             DifficultyName = map.DifficultyName,
             Difficulty = map.Difficulty,
             Stars = stars,
-            PP = PerformanceCalculator.CalculateCleared(
-                notes,
-                hit,
-                fullRaw,
-                fullMass,
-                notes.Length,
-                hits,
-                weightedMisses,
-                precisionSum,
-                replay.Speed
-            ),
+            PP =
+                PerformanceCalculator.CalculateCleared(notes, hit, fullRaw, fullMass, notes.Length, hits, weightedMisses, precisionSum, replay.Speed)
+                * PerformanceCalculator.ModifierMultiplier(replay.Mods),
             Score = score,
             Accuracy = accuracy,
             Precision = hits > 0 ? precisionSum / hits : 0,

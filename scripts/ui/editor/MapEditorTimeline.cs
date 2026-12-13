@@ -134,10 +134,35 @@ public partial class MapEditorTimeline(MapEditor editor) : Control
                 break;
 
             case InputEventMouseMotion motion:
+                // Dragging is followed in _Input, so it keeps working outside the timeline
                 hover = motion.Position;
-                drag(motion.Position);
                 break;
         }
+    }
+
+    // While dragging, follow the mouse anywhere (even outside this control or the window), and finish the drag even
+    // if the button was let go somewhere this control never heard about
+    public override void _Input(InputEvent @event)
+    {
+        if (!(mode != DragMode.None))
+            return;
+
+        switch (@event)
+        {
+            case InputEventMouseMotion:
+                drag(GetLocalMousePosition());
+                break;
+
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right, Pressed: false }:
+                release();
+                break;
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (mode != DragMode.None && !Input.IsMouseButtonPressed(MouseButton.Left) && !Input.IsMouseButtonPressed(MouseButton.Right))
+            release();
     }
 
     private TimingPoint timingAt(float x) => editor.TimingPoints.LastOrDefault(point => Math.Abs(xAt(point.Ms) - x) <= 6);

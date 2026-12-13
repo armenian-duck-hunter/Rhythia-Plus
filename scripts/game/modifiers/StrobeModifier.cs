@@ -8,6 +8,8 @@ public class StrobeModifier : Modifier, IObjectRenderModifier<Note>
 
     public override bool Rankable => true;
 
+    public override double PPBonus => 0.3;
+
     public override double ScoreMultiplier => 1.035;
 
     public void ModifyRenderObject(Note note, Attempt attempt)

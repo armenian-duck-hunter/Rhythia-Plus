@@ -42,6 +42,11 @@ public partial class Attempt : RefCounted
     public double PrecisionSum = 0;
 
     /// <summary>
+    /// How close to the middle of the notes you hit, on average (the precision pp uses), as a percentage
+    /// </summary>
+    public double AimAccuracy => Hits > 0 ? PrecisionSum / Hits * 100 : 100;
+
+    /// <summary>
     /// Which notes were hit (indexed like Map.Notes). pp only counts the difficulty of these
     /// </summary>
     public bool[] HitNotes = [];
@@ -75,18 +80,19 @@ public partial class Attempt : RefCounted
             return;
         }
 
-        PP = PerformanceCalculator.CalculateCleared(
-            Map.Notes,
-            HitNotes,
-            fullRaw,
-            fullMass,
-            (int)judged,
-            Hits,
-            WeightedMisses,
-            PrecisionSum,
-            Speed,
-            noteOrder
-        );
+        PP =
+            PerformanceCalculator.CalculateCleared(
+                Map.Notes,
+                HitNotes,
+                fullRaw,
+                fullMass,
+                (int)judged,
+                Hits,
+                WeightedMisses,
+                PrecisionSum,
+                Speed,
+                noteOrder
+            ) * PerformanceCalculator.ModifierMultiplier(Modifiers);
     }
 
     /// <summary>

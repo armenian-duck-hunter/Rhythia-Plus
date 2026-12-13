@@ -9,6 +9,8 @@ public class EarthquakeModifier : Modifier, IObjectRenderModifier<Note>
 
     public override bool Rankable => true;
 
+    public override double PPBonus => 0.05;
+
     public override double ScoreMultiplier => 1.01;
 
     private Random random = new();

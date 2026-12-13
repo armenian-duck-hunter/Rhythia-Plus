@@ -70,7 +70,7 @@ public partial class MatchResults : CanvasLayer
         headings.AddChild(new Control { CustomMinimumSize = new Vector2(64, 0) });
         headings.AddChild(heading("PLAYER", 0, true));
         headings.AddChild(heading("SCORE", 170));
-        headings.AddChild(heading("ACCURACY", 110));
+        headings.AddChild(heading("ACCURACY", 150));
         headings.AddChild(heading("MAX COMBO", 110));
         headings.AddChild(heading("MISSES", 80));
         headings.AddChild(heading("PP", 110));
@@ -272,7 +272,11 @@ public partial class MatchResults : CanvasLayer
             tags.AddChild(S.Pill($"FAILED  ·  {Constants.MULTIPLAYER_FAIL_MULTIPLIER}x", S.RED, 11));
 
         row.AddChild(stat($"{player.Score:N0}", 170, winner ? 26 : 22, S.BLACK));
-        row.AddChild(stat($"{player.Accuracy:F2}%", 110, 18, S.BOLD));
+        var accuracyColumn = new VBoxContainer { CustomMinimumSize = new Vector2(150, 0), Alignment = BoxContainer.AlignmentMode.Center };
+        accuracyColumn.AddThemeConstantOverride("separation", 0);
+        accuracyColumn.AddChild(stat($"{player.Accuracy:F2}%", 150, 18, S.BOLD));
+        accuracyColumn.AddChild(stat($"Aim accuracy: {player.AimAccuracy:F2}%", 150, 11, S.REGULAR, S.FAINT));
+        row.AddChild(accuracyColumn);
         row.AddChild(stat($"{player.MaxCombo}x", 110, 18, S.BOLD));
         row.AddChild(stat($"{player.Misses}", 80, 18, S.BOLD, player.Misses == 0 ? S.GREEN : null));
 

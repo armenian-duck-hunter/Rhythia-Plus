@@ -56,6 +56,9 @@ public partial class ScorePanel : Panel
         playerLabel.Text = score.Player;
         accuracyLabel.Text = $"{score.Accuracy:F2}%";
 
+        if (PPDatabase.GetAimAccuracy(score.AttemptID) is double aim)
+            accuracyLabel.Text += $"  ·  Aim accuracy: {aim:F2}%";
+
         if (PPDatabase.GetPP(score.AttemptID) is double pp)
             accuracyLabel.Text += $"  ·  {pp:N0}pp";
         speedLabel.Text = $"{score.Speed:F2}x";

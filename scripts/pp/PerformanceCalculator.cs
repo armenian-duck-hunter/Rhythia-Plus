@@ -53,7 +53,7 @@ public static class PerformanceCalculator
     /// <summary>
     /// Bumped when only the pp formula changes: plays get recalculated, star ratings don't
     /// </summary>
-    public const int PP_VERSION = 7;
+    public const int PP_VERSION = 8;
 
     // Measured across the map library: at 1.5x the difficulty math gives ~1.4x the stars
     private const double speed_star_exponent = 0.82;
@@ -119,7 +119,12 @@ public static class PerformanceCalculator
     /// stretch counted equally. pp uses the share of mass cleared so it builds across the whole map instead of coming
     /// almost entirely from its hardest few seconds
     /// </summary>
-    public static (double Raw, double Mass) Analyze(IReadOnlyList<Note> notes, IReadOnlyList<bool> counted = null, int[] order = null)
+    public static (double Raw, double Mass) Analyze(
+        IReadOnlyList<Note> notes,
+        IReadOnlyList<bool> counted = null,
+        int[] order = null,
+        List<double> sectionPeaks = null
+    )
     {
         if (notes.Count < 2)
             return (0, 0);
@@ -193,11 +198,49 @@ public static class PerformanceCalculator
         }
 
         peaks.Add(peak);
+        sectionPeaks?.AddRange(peaks);
 
         // The hardest stretches matter most, with sustained difficulty still counting
         double raw = peaks.OrderByDescending(value => value).Select((value, k) => value * Math.Pow(section_weight, k)).Sum() * (1 - section_weight);
 
         return (raw, peaks.Sum());
+    }
+
+    /// <summary>
+    /// The star rating of each stretch of the map, for the difficulty graph: every section rated as if the map were
+    /// all like the few seconds around it (its strongest peaks weighted like the full rating, but normalized so a
+    /// stretch doesn't rate lower just for being short). Returns (time in ms, stars) per 0.4 second section
+    /// </summary>
+    public static List<(double Ms, double Stars)> SectionStars(IReadOnlyList<Note> notes, double windowMs = 3200)
+    {
+        var result = new List<(double, double)>();
+
+        if (notes.Count < 2)
+            return result;
+
+        var peaks = new List<double>();
+        Analyze(notes, null, null, peaks);
+
+        double start = notes.Min(note => note.Millisecond);
+        int half = Math.Max(1, (int)Math.Round(windowMs / section_ms / 2));
+
+        for (int i = 0; i < peaks.Count; i++)
+        {
+            double[] window = peaks.Skip(Math.Max(0, i - half)).Take(half * 2 + 1).OrderByDescending(value => value).ToArray();
+            double weighted = 0;
+            double weights = 0;
+
+            for (int k = 0; k < window.Length; k++)
+            {
+                double weight = Math.Pow(section_weight, k);
+                weighted += window[k] * weight;
+                weights += weight;
+            }
+
+            result.Add((start + (i + 0.5) * section_ms, Stars(weights > 0 ? weighted / weights : 0)));
+        }
+
+        return result;
     }
 
     public static int[] TimeOrder(IReadOnlyList<Note> notes) => [.. Enumerable.Range(0, notes.Count).OrderBy(i => notes[i].Millisecond)];
@@ -340,6 +383,19 @@ public static class PerformanceCalculator
 
         return maxPP * speed * precisionValue * missValue;
     }
+
+    /// <summary>
+    /// The pp multiplier for a set of modifiers: their bonuses added together (Vortex and Strobe together is
+    /// 1 + 0.1 + 0.3 = 1.4x, not 1.1 x 1.3). Modifiers that give no pp at all (No Fail, Autoplay) are handled by
+    /// <see cref="IsRanked"/>
+    /// </summary>
+    public static double ModifierMultiplier(IEnumerable<Modifier> modifiers) => 1 + modifiers.Sum(mod => mod.PPBonus);
+
+    /// <summary>
+    /// The same, from modifier names (as replays store them)
+    /// </summary>
+    public static double ModifierMultiplier(IEnumerable<string> names) =>
+        ModifierMultiplier(names.Select(name => Rhythia.Modifiers.FirstOrDefault(mod => mod.Name == name)).Where(mod => mod != null));
 
     /// <summary>
     /// Whether a play can award pp: passed, started from the beginning, and only rankable modifiers

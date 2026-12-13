@@ -21,6 +21,11 @@ public abstract class Modifier
     public virtual bool Rankable { get; } = false;
 
     /// <summary>
+    /// Extra pp for playing with this on, added to the other modifiers' bonuses (0.1 is +10%)
+    /// </summary>
+    public virtual double PPBonus => 0;
+
+    /// <summary>
     /// Score multiplier for the <see cref="Modifier"/>
     /// </summary>
     public virtual double ScoreMultiplier { get; } = 1;

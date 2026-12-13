@@ -31,6 +31,8 @@ public class Player(string name = "Player")
     public double Progress { get; set; } = 0;
     public double PP { get; set; } = 0;
 
+    public double AimAccuracy { get; set; } = 100;
+
     public void ResetStats()
     {
         Playing = false;
