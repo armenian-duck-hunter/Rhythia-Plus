@@ -7,9 +7,9 @@ using Godot;
 public static class MultiplayerStyle
 {
     public static readonly Color ACCENT = new(0.788f, 0f, 0.27f);
-    public static readonly Color BACKGROUND = new(0.094f, 0.094f, 0.094f);
-    public static readonly Color CARD_COLOR = new(0.06f, 0.06f, 0.06f, 0.85f);
-    public static readonly Color CARD_LIGHT = new(1, 1, 1, 0.05f);
+    public static readonly Color BACKGROUND = new(0, 0, 0, 0.88f);
+    public static readonly Color CARD_COLOR = new(0, 0, 0, 0.6f);
+    public static readonly Color CARD_LIGHT = new(0, 0, 0, 0.4f);
     public static readonly Color DIM = new(1, 1, 1, 0.55f);
     public static readonly Color FAINT = new(1, 1, 1, 0.3f);
     public static readonly Color GREEN = new(0.36f, 0.86f, 0.5f);
@@ -73,7 +73,7 @@ public static class MultiplayerStyle
             _ => DIM,
         };
 
-    public static StyleBoxFlat Box(Color bg, int radius = 8, int padX = 16, int padY = 12)
+    public static StyleBoxFlat Box(Color bg, int radius = 4, int padX = 16, int padY = 12)
     {
         var box = new StyleBoxFlat
         {
@@ -117,7 +117,7 @@ public static class MultiplayerStyle
     public static PanelContainer Card(Color? bg = null, int padX = 16, int padY = 12)
     {
         var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Pass };
-        card.AddThemeStyleboxOverride("panel", Box(bg ?? CARD_COLOR, 10, padX, padY));
+        card.AddThemeStyleboxOverride("panel", Box(bg ?? CARD_COLOR, 4, padX, padY));
 
         return card;
     }
@@ -144,19 +144,51 @@ public static class MultiplayerStyle
     }
 
     /// <summary>
-    /// Give a button a solid fill in the given color with hover/pressed/disabled variants
+    /// Style a button like the theme's: see-through black with a colored bottom edge that turns white on hover.
+    /// Neutral colors get the red accent edge, other colors also tint the fill
     /// </summary>
     public static void Colorize(Button button, Color color)
     {
-        button.AddThemeStyleboxOverride("normal", Box(color, 6, 20, 8));
-        button.AddThemeStyleboxOverride("hover", Box(color.Lightened(0.15f), 6, 20, 8));
-        button.AddThemeStyleboxOverride("pressed", Box(color.Darkened(0.2f), 6, 20, 8));
+        bool neutral = color.S < 0.15f;
+        var edge = neutral ? ACCENT : new Color(color, 1);
+        var tint = neutral ? new Color(0, 0, 0, 0.6f) : new Color(edge.R * 0.22f, edge.G * 0.22f, edge.B * 0.22f, 0.75f);
+
+        button.AddThemeStyleboxOverride("normal", edged(tint, edge));
+        button.AddThemeStyleboxOverride("hover", edged(neutral ? new Color(0.094f, 0.094f, 0.094f, 0.85f) : tint.Lightened(0.08f), Colors.White));
+        button.AddThemeStyleboxOverride("pressed", edged(new Color(0.125f, 0.125f, 0.125f, 0.9f), Colors.White));
         button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-        button.AddThemeStyleboxOverride("disabled", Box(new Color(color.Darkened(0.5f), 0.6f), 6, 20, 8));
+        button.AddThemeStyleboxOverride("disabled", edged(new Color(0, 0, 0, 0.235f), new Color(edge, 0.25f)));
         button.AddThemeColorOverride("font_color", Colors.White);
         button.AddThemeColorOverride("font_hover_color", Colors.White);
         button.AddThemeColorOverride("font_pressed_color", Colors.White);
-        button.AddThemeColorOverride("font_disabled_color", new Color(1, 1, 1, 0.45f));
+        button.AddThemeColorOverride("font_disabled_color", new Color(1, 1, 1, 0.4f));
+    }
+
+    /// <summary>
+    /// Style a full-width list row like the home menu's buttons: see-through black with a red left edge on hover
+    /// </summary>
+    public static void RowButton(Button button)
+    {
+        var hover = Box(new Color(0.1f, 0.1f, 0.1f, 0.6f), 4, 0, 0);
+        hover.BorderWidthLeft = 2;
+        hover.BorderColor = ACCENT;
+        var pressed = (StyleBoxFlat)hover.Duplicate();
+        pressed.BorderColor = Colors.White;
+
+        button.AddThemeStyleboxOverride("normal", Box(new Color(0, 0, 0, 0.45f), 4, 0, 0));
+        button.AddThemeStyleboxOverride("hover", hover);
+        button.AddThemeStyleboxOverride("pressed", pressed);
+        button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+    }
+
+    private static StyleBoxFlat edged(Color bg, Color edge)
+    {
+        var box = Box(bg, 4, 16, 6);
+        box.BorderWidthBottom = 2;
+        box.BorderColor = edge;
+        box.BorderBlend = true;
+
+        return box;
     }
 
     public static void Clear(Node node)

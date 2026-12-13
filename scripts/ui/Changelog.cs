@@ -15,6 +15,21 @@ public static class Changelog
     public static readonly Release[] RELEASES =
     [
         new(
+            "0.4.4",
+            "A cleaner look for the Rhythia+ menus",
+            [
+                new(
+                    "Interface",
+                    [
+                        "Rhythia+ menus now match the rest of the game: see-through black panels with red highlights",
+                        "Buttons and list rows look and react like the game's own",
+                        "Long explanations are gone, with short labels instead",
+                        "The editor's shortcut list is now a compact table",
+                    ]
+                ),
+            ]
+        ),
+        new(
             "0.4.3",
             "Updating works properly again",
             [

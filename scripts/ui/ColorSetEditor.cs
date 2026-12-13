@@ -84,7 +84,7 @@ public partial class ColorSetEditor : CanvasLayer
         preview.AddThemeConstantOverride("separation", 4);
         column.AddChild(preview);
 
-        column.AddChild(S.Label("COLORS  ·  notes cycle through these in order", 12, S.BOLD, S.FAINT));
+        column.AddChild(S.Label("COLORS", 12, S.BOLD, S.FAINT));
         swatches = new HFlowContainer();
         swatches.AddThemeConstantOverride("h_separation", 10);
         swatches.AddThemeConstantOverride("v_separation", 10);

@@ -553,7 +553,7 @@ public partial class MapEditor : CanvasLayer
 
         Confirm(
             "Unsaved changes",
-            "You haven't saved your changes to this map. Are you sure you want to exit without saving?",
+            "Your changes aren't saved. Exit anyway?",
             ("Save & exit", POPUP_ACCENT, saveThenExit),
             ("Exit without saving", POPUP_RED, then),
             ("Cancel", POPUP_NEUTRAL, null)

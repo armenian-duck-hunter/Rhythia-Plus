@@ -56,9 +56,7 @@ public partial class MapInfoContainer : Panel, ISkinnable
             return;
 
         wipButton.Text = Map.Wip ? "MARK COMPLETE" : "MARK WIP";
-        wipButton.TooltipText = Map.Wip
-            ? "This map is a work in progress and gives no pp. Mark it complete when it's finished"
-            : "Move this map to WIP maps. It stops giving pp until marked complete again";
+        wipButton.TooltipText = Map.Wip ? "WIP maps give no pp" : "Move to WIP (no pp)";
     }
 
     [Export]
@@ -148,7 +146,7 @@ public partial class MapInfoContainer : Panel, ISkinnable
                 MouseFilter = MouseFilterEnum.Pass,
                 VerticalAlignment = VerticalAlignment.Center,
                 CustomMinimumSize = title.CustomMinimumSize,
-                TooltipText = "Total pp multiplier: your speed times the modifier bonuses (which add together)",
+                TooltipText = "pp multiplier",
             };
 
             if (title.LabelSettings?.Duplicate() is LabelSettings settings)
@@ -254,7 +252,7 @@ public partial class MapInfoContainer : Panel, ISkinnable
         var graphButton = new Button
         {
             Text = "DIFFICULTY",
-            TooltipText = "Show where the hard parts of this map are",
+            TooltipText = "Difficulty graph",
             FocusMode = FocusModeEnum.None,
             MouseDefaultCursorShape = CursorShape.PointingHand,
             Theme = exportButton.Theme,

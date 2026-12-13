@@ -78,7 +78,6 @@ public partial class DifficultyGraph : Control
         column.AddChild(plot);
 
         var footer = new HBoxContainer();
-        footer.AddChild(S.Label("Hover the graph to see each stretch's star rating", 12, S.REGULAR, S.FAINT));
         footer.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         footer.AddChild(S.Button("Close", Hide, new Color(1, 1, 1, 0.12f), 14, 100, 36));
         column.AddChild(footer);

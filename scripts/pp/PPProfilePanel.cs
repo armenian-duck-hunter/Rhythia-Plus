@@ -132,10 +132,7 @@ public partial class PPProfilePanel : Control
         var plays = PPDatabase.BestPlays();
 
         totalLabel.Text = $"{PPDatabase.TotalPP():N0}pp";
-        countLabel.Text =
-            plays.Count == 0
-                ? "No ranked plays yet. Pass a map from the start to earn pp."
-                : $"Your best play on each of {plays.Count} map{(plays.Count == 1 ? "" : "s")}. Top play counts 100%, then 5% less each, down to 25%.";
+        countLabel.Text = plays.Count == 0 ? "No ranked plays" : $"{plays.Count} map{(plays.Count == 1 ? "" : "s")}";
 
         S.Clear(rows);
 
@@ -153,10 +150,7 @@ public partial class PPProfilePanel : Control
             MouseDefaultCursorShape = CursorShape.PointingHand,
             FocusMode = FocusModeEnum.None,
         };
-        button.AddThemeStyleboxOverride("normal", S.Box(S.CARD_LIGHT, 8, 0, 0));
-        button.AddThemeStyleboxOverride("hover", S.Box(new Color(1, 1, 1, 0.1f), 8, 0, 0));
-        button.AddThemeStyleboxOverride("pressed", S.Box(new Color(1, 1, 1, 0.14f), 8, 0, 0));
-        button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        S.RowButton(button);
         button.Pressed += () => showDetails(play, index);
 
         var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };

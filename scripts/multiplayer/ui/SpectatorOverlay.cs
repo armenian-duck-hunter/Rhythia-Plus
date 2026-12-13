@@ -65,7 +65,7 @@ public partial class SpectatorOverlay : CanvasLayer
         if (player == null)
         {
             nameLabel.Text = "Nobody left playing";
-            statsLabel.Text = "Press Escape and Quit to see the results";
+            statsLabel.Text = "Esc to leave";
             hintLabel.Visible = false;
             return;
         }

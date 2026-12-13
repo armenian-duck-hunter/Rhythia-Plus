@@ -166,7 +166,7 @@ public partial class MapEditor
         difficultyNameInput = field(column, "Difficulty name (optional)");
 
         column.AddChild(heading("STATUS"));
-        wipCheck = new CheckBox { Text = "Work in progress (no pp until complete)", FocusMode = Control.FocusModeEnum.None };
+        wipCheck = new CheckBox { Text = "Work in progress", FocusMode = Control.FocusModeEnum.None };
         wipCheck.AddThemeFontOverride("font", S.REGULAR);
         wipCheck.AddThemeFontSizeOverride("font_size", 13);
         wipCheck.Toggled += value =>
@@ -222,7 +222,6 @@ public partial class MapEditor
         column.AddChild(check("Metronome", Settings.Metronome, value => Settings.Metronome = value));
 
         column.AddChild(heading("TIMING POINTS"));
-        column.AddChild(hint("Each one sets the BPM from its time onward. Drag their markers on the timeline to move them."));
         timingList = new VBoxContainer();
         timingList.AddThemeConstantOverride("separation", 4);
         column.AddChild(timingList);
@@ -235,8 +234,7 @@ public partial class MapEditor
         column.AddChild(timingButtons);
 
         column.AddChild(heading("BPM TAPPER"));
-        column.AddChild(hint("Press T along to the beat, then apply it to the timing point at the playhead."));
-        tapLabel = S.Label("Not tapped yet", 13, S.REGULAR, S.DIM);
+        tapLabel = S.Label("Press T to tap", 13, S.REGULAR, S.DIM);
         column.AddChild(tapLabel);
         column.AddChild(button("Use tapped BPM", useTappedBpm));
     }
@@ -324,7 +322,6 @@ public partial class MapEditor
         column.AddChild(scaleRow);
 
         column.AddChild(heading("CURVES"));
-        column.AddChild(hint("Select two or more notes. The first and last stay, the rest bend a curve, and notes fill it on every snap line."));
         column.AddChild(button("Draw Bezier curve", DrawBezier, "Ctrl + Shift + B"));
 
         column.AddChild(heading("COPY AND PASTE"));
@@ -337,13 +334,11 @@ public partial class MapEditor
         column.AddChild(paste);
 
         column.AddChild(heading("PATTERN BINDS"));
-        column.AddChild(hint("Ctrl + 0-9 stores the selection on that number, and 0-9 places it at the playhead."));
         patternSlots = S.Label("", 12, S.REGULAR, S.DIM);
         patternSlots.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         column.AddChild(patternSlots);
 
         column.AddChild(heading("QUANTUM PLACEMENT"));
-        column.AddChild(hint("Shift + click places notes off the grid, snapped to a fraction of a cell."));
 
         var divisions = new OptionButton { FocusMode = Control.FocusModeEnum.None };
         int[] options = [1, 2, 3, 4, 5, 6, 8, 10, 20];
@@ -398,7 +393,7 @@ public partial class MapEditor
             .ToList();
         patternSlots.Text =
             stored.Count == 0
-                ? "No patterns stored yet."
+                ? "Ctrl + 0-9 to store"
                 : string.Join("   ", stored.Select(slot => $"{slot}: {Settings.Patterns[slot.ToString(CultureInfo.InvariantCulture)].Count} notes"));
     }
 
@@ -407,9 +402,6 @@ public partial class MapEditor
     private void buildReviewTab(VBoxContainer column)
     {
         column.AddChild(heading("BOOKMARKS"));
-        column.AddChild(
-            hint("Ctrl + B bookmarks the selection (or the playhead). Click one on the timeline to jump to it, right click for its end.")
-        );
         bookmarkList = new VBoxContainer();
         bookmarkList.AddThemeConstantOverride("separation", 4);
         column.AddChild(bookmarkList);
@@ -510,30 +502,38 @@ public partial class MapEditor
         column.AddChild(lookRow);
 
         column.AddChild(heading("KEYS"));
-        column.AddChild(
-            hint(
-                "Space  play / pause\n"
-                    + "Q W E  A S D  Z X C  place or remove a note\n"
-                    + "Click a cell  place, right click  remove\n"
-                    + "Click a note on the grid  select, drag to move\n"
-                    + "Scroll / Left Right  move by the snap\n"
-                    + "Shift + Left Right  move a bar\n"
-                    + "Up / Down or Shift + scroll  change the beat snap\n"
-                    + "Ctrl + scroll  zoom the timeline\n"
-                    + "Drag the timeline  move through the song\n"
-                    + "Right drag the timeline  select an area, drag the highlight to move it\n"
-                    + "Ctrl + A / C / X / V  select all, copy, cut, paste\n"
-                    + "Delete  remove selected\n"
-                    + "R / Shift + R  rotate,  Ctrl + H / J  flip\n"
-                    + "T  tap the BPM\n"
-                    + "Ctrl + Z / Y  undo, redo\n"
-                    + "Ctrl + S  save"
-            )
-        );
+        var keys = new GridContainer { Columns = 2 };
+        keys.AddThemeConstantOverride("h_separation", 12);
+        keys.AddThemeConstantOverride("v_separation", 2);
 
-        column.AddChild(heading("HISTORY"));
-        column.AddChild(hint("The last 5 saved versions of each map are kept in your user folder under editor/history."));
+        foreach (var (key, action) in KEY_LIST)
+        {
+            keys.AddChild(S.Label(key, 11, S.BOLD, S.DIM));
+            keys.AddChild(S.Label(action, 11, S.REGULAR, S.FAINT));
+        }
+
+        column.AddChild(keys);
     }
+
+    private static readonly (string Key, string Action)[] KEY_LIST =
+    [
+        ("Space", "Play / pause"),
+        ("QWE ASD ZXC", "Place note"),
+        ("Right click", "Remove note"),
+        ("Scroll", "Seek"),
+        ("Shift + ←/→", "Seek a bar"),
+        ("↑/↓", "Beat snap"),
+        ("Ctrl + scroll", "Zoom"),
+        ("Right drag", "Select area"),
+        ("Ctrl + A/C/X/V", "Select, copy, cut, paste"),
+        ("Delete", "Remove selected"),
+        ("R / Shift + R", "Rotate"),
+        ("Ctrl + H / J", "Flip"),
+        ("Ctrl + B", "Bookmark"),
+        ("T", "Tap BPM"),
+        ("Ctrl + Z / Y", "Undo / redo"),
+        ("Ctrl + S", "Save"),
+    ];
 
     // COLLAB: mapping sessions
 
@@ -549,9 +549,7 @@ public partial class MapEditor
         collabSetup.AddThemeConstantOverride("separation", 6);
         column.AddChild(collabSetup);
         collabSetup.AddChild(heading("MAPPING SESSIONS"));
-        collabSetup.AddChild(
-            hint("You're not in a session. Host or join one from the Map Editor screen (Collab), and everyone in it shows up here.")
-        );
+        collabSetup.AddChild(hint("Not in a session"));
 
         collabSession = new VBoxContainer { Visible = false };
         collabSession.AddThemeConstantOverride("separation", 6);
@@ -566,8 +564,6 @@ public partial class MapEditor
         collabPlayers = new VBoxContainer();
         collabPlayers.AddThemeConstantOverride("separation", 4);
         collabSession.AddChild(collabPlayers);
-        collabSession.AddChild(hint("Everyone's selection and playhead show on the overview strip at the top of the timeline in their color."));
-        collabSession.AddChild(hint("Leaving closes the editor. Save first to keep a copy of the map."));
         collabSession.AddChild(button("Leave session", LeaveSession));
 
         Collab.Changed += refreshCollabPanel;
@@ -587,9 +583,7 @@ public partial class MapEditor
             return;
 
         collabCode.Text = Collab.Code;
-        collabStatus.Text = Collab.IsHost
-            ? "You're hosting. Give friends your IP and this code. Everyone edits the same map, and anyone can save their own copy."
-            : "You're in a session. Edits sync live. Save to keep a copy in your maps.";
+        collabStatus.Text = Collab.IsHost ? "Hosting" : "Connected";
 
         S.Clear(collabPlayers);
 

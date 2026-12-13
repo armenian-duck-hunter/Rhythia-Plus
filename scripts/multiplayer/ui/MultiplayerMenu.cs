@@ -191,9 +191,8 @@ public partial class MultiplayerMenu : Panel
         if (!Lobby.InRoom)
             return;
 
-        leavePromptText.Text = Lobby.IsHost
-            ? "Are you sure you want to leave the lobby? You're the host, so the room will close for everyone."
-            : "Are you sure you want to leave the lobby?";
+        leavePromptText.Text = Lobby.IsHost ? "The room will close for everyone." : "";
+        leavePromptText.Visible = Lobby.IsHost;
         leavePrompt.Visible = true;
     }
 
@@ -267,8 +266,7 @@ public partial class MultiplayerMenu : Panel
         column.AddThemeConstantOverride("separation", 18);
         card.AddChild(column);
 
-        column.AddChild(S.Label("Multiplayer", 36, S.BLACK));
-        column.AddChild(S.Label("Play maps together with friends over LAN or the internet.", 16, S.REGULAR, S.DIM));
+        column.AddChild(S.Label("MULTIPLAYER", 30, S.BLACK));
 
         var nameColumn = new VBoxContainer();
         nameColumn.AddChild(S.Label("YOUR NAME", 12, S.BOLD, S.FAINT));
@@ -293,7 +291,6 @@ public partial class MultiplayerMenu : Panel
         joinCard.AddChild(join);
 
         join.AddChild(S.Label("Join a room", 20, S.BOLD));
-        join.AddChild(S.Label("Enter the host's IP address.", 14, S.REGULAR, S.DIM));
         addressInput = new LineEdit
         {
             Text = config.GetValue("multiplayer", "address", $"127.0.0.1:{Lobby.DEFAULT_PORT}").AsString(),
@@ -313,7 +310,6 @@ public partial class MultiplayerMenu : Panel
         hostCard.AddChild(host);
 
         host.AddChild(S.Label("Host a room", 20, S.BOLD));
-        host.AddChild(S.Label("Friends join using your IP.", 14, S.REGULAR, S.DIM));
 
         var portRow = new HBoxContainer();
         portRow.AddChild(S.Label("Port", 16, S.MEDIUM, S.DIM));
@@ -329,15 +325,6 @@ public partial class MultiplayerMenu : Panel
         host.AddChild(portRow);
         host.AddChild(S.Button("Host", hostPressed, new Color(1, 1, 1, 0.12f)));
         options.AddChild(hostCard);
-
-        var hint = S.Label(
-            "Hosting needs the port forwarded (UDP) on your router, or everyone on the same LAN or VPN (Tailscale, ZeroTier, Radmin).",
-            13,
-            S.REGULAR,
-            S.FAINT
-        );
-        hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        column.AddChild(hint);
 
         return center;
     }
@@ -600,7 +587,7 @@ public partial class MultiplayerMenu : Panel
 
         chatInput = new LineEdit
         {
-            PlaceholderText = "Type a message and press Enter",
+            PlaceholderText = "Message",
             MaxLength = 300,
             CustomMinimumSize = new Vector2(0, 38),
         };
@@ -684,7 +671,7 @@ public partial class MultiplayerMenu : Panel
 
         if (upcoming.Count == 0)
         {
-            var empty = S.Label("Nothing else queued. Pick a map with Add map and press play to queue it.", 14, S.REGULAR, S.FAINT);
+            var empty = S.Label("Queue empty", 14, S.REGULAR, S.FAINT);
             empty.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             queueRows.AddChild(empty);
             return;
@@ -699,7 +686,7 @@ public partial class MultiplayerMenu : Panel
     private static Control buildQueueRow(QueueItem item, int position)
     {
         var card = new PanelContainer { CustomMinimumSize = new Vector2(0, 48) };
-        card.AddThemeStyleboxOverride("panel", S.Box(S.CARD_LIGHT, 6, 12, 6));
+        card.AddThemeStyleboxOverride("panel", S.Box(S.CARD_LIGHT, 4, 12, 6));
 
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 12);
@@ -758,7 +745,7 @@ public partial class MultiplayerMenu : Panel
             if (queueMode)
             {
                 mapTitle.Text = "The queue is empty";
-                mapMappers.Text = "Press Add map to queue something";
+                mapMappers.Text = "No map queued";
             }
             else
             {
@@ -951,7 +938,7 @@ public partial class MultiplayerMenu : Panel
         }
 
         var card = new PanelContainer { CustomMinimumSize = new Vector2(0, 48) };
-        card.AddThemeStyleboxOverride("panel", S.Box(S.CARD_LIGHT, 6, 0, 0));
+        card.AddThemeStyleboxOverride("panel", S.Box(S.CARD_LIGHT, 4, 0, 0));
 
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 12);

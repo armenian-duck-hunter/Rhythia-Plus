@@ -225,8 +225,8 @@ public partial class MatchResults : CanvasLayer
         bool isLocal = player.Id == Lobby.LocalId;
         bool winner = rank == 1;
 
-        var style = S.Box(isLocal ? new Color(S.ACCENT, 0.22f) : new Color(1, 1, 1, 0.05f), 8, 0, 10);
-        style.BorderWidthLeft = 4;
+        var style = S.Box(isLocal ? new Color(S.ACCENT, 0.18f) : new Color(0, 0, 0, 0.45f), 4, 0, 10);
+        style.BorderWidthLeft = 3;
         style.BorderColor = rank <= 3 ? S.RankColor(rank) : new Color(1, 1, 1, 0.1f);
 
         var card = new PanelContainer { CustomMinimumSize = new Vector2(0, winner ? 76 : 64) };
@@ -282,7 +282,7 @@ public partial class MatchResults : CanvasLayer
 
         // Failed plays don't award pp, show what it would have been
         var pp = stat(player.Alive ? $"{player.PP:N0}pp" : $"({player.PP:N0}pp)", 110, 20, S.BLACK, player.Alive ? null : S.FAINT);
-        pp.TooltipText = player.Alive ? "" : "Failed, so no pp is awarded";
+        pp.TooltipText = player.Alive ? "" : "Failed: no pp";
         pp.MouseFilter = Control.MouseFilterEnum.Pass;
         row.AddChild(pp);
         row.AddChild(new Control { CustomMinimumSize = new Vector2(8, 0) });

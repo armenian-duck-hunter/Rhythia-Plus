@@ -151,10 +151,10 @@ public partial class MatchLeaderboard : UIComponent
                 Size = new Vector2(row_width, row_height),
                 MouseFilter = Control.MouseFilterEnum.Ignore,
             },
-            Style = S.Box(new Color(0, 0, 0, 0.5f), 8, 12, 4),
+            Style = S.Box(new Color(0, 0, 0, 0.5f), 4, 12, 4),
         };
 
-        row.Style.BorderWidthLeft = 4;
+        row.Style.BorderWidthLeft = 3;
         row.Panel.AddThemeStyleboxOverride("panel", row.Style);
 
         var hbox = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };

@@ -54,7 +54,6 @@ public partial class MapEditorMenu : Panel
         buildCollab(columns);
 
         column.AddChild(S.Label("MAP EDITOR", 30, S.BLACK));
-        column.AddChild(S.Label("Make a new map, or pick one to edit.", 14, S.REGULAR, S.DIM));
 
         var actions = new HBoxContainer();
         actions.AddThemeConstantOverride("separation", 10);
@@ -136,7 +135,6 @@ public partial class MapEditorMenu : Panel
         columns.AddChild(column);
 
         column.AddChild(S.Label("COLLAB", 24, S.BLACK));
-        column.AddChild(wrapped("Map together with friends. Everyone edits the same map live.", S.DIM));
 
         column.AddChild(S.Label("YOUR NAME", 12, S.BOLD, S.FAINT));
         nameInput = S.SharpInput(
@@ -151,12 +149,6 @@ public partial class MapEditorMenu : Panel
         column.AddChild(nameInput);
 
         column.AddChild(S.Label("HOST", 12, S.BOLD, S.FAINT));
-        column.AddChild(
-            wrapped(
-                "Hosts the map selected in the list, or a new map if none is selected. You'll get a 4-digit code to share with your IP. Forward the port to map over the internet.",
-                S.FAINT
-            )
-        );
         var hostRow = new HBoxContainer();
         hostRow.AddThemeConstantOverride("separation", 8);
         portInput = S.SharpInput(
@@ -177,10 +169,7 @@ public partial class MapEditorMenu : Panel
         column.AddChild(hostRow);
 
         column.AddChild(S.Label("JOIN", 12, S.BOLD, S.FAINT));
-        addressInput = S.SharpInput(
-            new LineEdit { PlaceholderText = $"Host IP, like 192.168.1.20:{MapEditorCollab.DEFAULT_PORT}", CustomMinimumSize = new Vector2(0, 36) },
-            14
-        );
+        addressInput = S.SharpInput(new LineEdit { PlaceholderText = "Host IP", CustomMinimumSize = new Vector2(0, 36) }, 14);
         column.AddChild(addressInput);
         var joinRow = new HBoxContainer();
         joinRow.AddThemeConstantOverride("separation", 8);
@@ -198,13 +187,6 @@ public partial class MapEditorMenu : Panel
         joinButton.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         joinRow.AddChild(joinButton);
         column.AddChild(joinRow);
-    }
-
-    private static Label wrapped(string text, Color color)
-    {
-        var label = S.Label(text, 13, S.REGULAR, color);
-        label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        return label;
     }
 
     private string playerName() => string.IsNullOrWhiteSpace(nameInput.Text) ? "Player" : nameInput.Text.Trim();
