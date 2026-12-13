@@ -100,7 +100,7 @@ public partial class PlaytestOverlay : Panel
 
             double value = 0;
             string[] split = input.Split(":");
-            split.Reverse();
+            Array.Reverse(split);
 
             if (split.Length > 1 && split[1].IsValidFloat())
             {

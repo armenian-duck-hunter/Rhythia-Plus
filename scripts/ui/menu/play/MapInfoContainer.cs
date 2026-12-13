@@ -422,7 +422,9 @@ public partial class MapInfoContainer : Panel, ISkinnable
             double value = 0;
             string[] split = input.Split(":");
 
-            split.Reverse();
+            // Seconds first, then minutes. Array.Reverse explicitly: with System.Linq in scope, split.Reverse() is
+            // Linq's, which returns a reversed copy and leaves this array as it was
+            Array.Reverse(split);
 
             if (split.Length > 1 && split[1].IsValidFloat())
             {

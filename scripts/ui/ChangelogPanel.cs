@@ -137,10 +137,24 @@ public partial class ChangelogPanel : CanvasLayer
     private void show(bool all)
     {
         versionColumn.Visible = all;
-        title.Text = all ? "Release Notes" : $"What's new in Rhythia+ {Changelog.CurrentVersion}";
         closeButton.Text = all ? "Close" : "Got it";
 
-        select(Changelog.Current);
+        if (all)
+        {
+            title.Text = "Release Notes";
+            select(Changelog.Current);
+        }
+        else
+        {
+            // Every version missed since the last one seen, newest at the top
+            var unread = Changelog.Unread();
+            title.Text =
+                unread.Length > 1
+                    ? $"What's new in Rhythia+ {Changelog.CurrentVersion} (and the {unread.Length - 1} version{(unread.Length == 2 ? "" : "s")} before it)"
+                    : $"What's new in Rhythia+ {Changelog.CurrentVersion}";
+            render(unread);
+        }
+
         root.Visible = true;
     }
 
@@ -169,9 +183,31 @@ public partial class ChangelogPanel : CanvasLayer
             versionList.AddChild(button);
         }
 
-        // The notes
+        render([release]);
+    }
+
+    // The notes for one or more releases, in the order given
+    private void render(Changelog.Release[] releases)
+    {
         S.Clear(notes);
 
+        for (int i = 0; i < releases.Length; i++)
+        {
+            if (i > 0)
+            {
+                notes.AddChild(new Control { CustomMinimumSize = new Vector2(0, 14) });
+                notes.AddChild(new HSeparator());
+                notes.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6) });
+            }
+
+            addRelease(releases[i]);
+        }
+
+        notesScroll.ScrollVertical = 0;
+    }
+
+    private void addRelease(Changelog.Release release)
+    {
         notes.AddChild(S.Label($"v{release.Version}", 22, S.BLACK));
         notes.AddChild(S.Label(release.Summary, 14, S.REGULAR, S.DIM));
 
@@ -196,7 +232,5 @@ public partial class ChangelogPanel : CanvasLayer
             link.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
             notes.AddChild(link);
         }
-
-        notesScroll.ScrollVertical = 0;
     }
 }

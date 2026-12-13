@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Godot;
 
 /// <summary>
@@ -13,6 +14,20 @@ public static class Changelog
 
     public static readonly Release[] RELEASES =
     [
+        new(
+            "0.4.2",
+            "Fixes for the start-from slider and Windows updates",
+            [
+                new(
+                    "Fixes",
+                    [
+                        "The start-from slider in song select no longer jumps to the end of the song",
+                        "Updating on Windows no longer shows a Fail Fast error, the game closes cleanly before installing",
+                        "If you skip versions, the patch notes now show every version you missed, newest first",
+                    ]
+                ),
+            ]
+        ),
         new(
             "0.4.1",
             "Difficulty graphs, modifier pp and aim accuracy",
@@ -174,6 +189,27 @@ public static class Changelog
     }
 
     public static bool HasUnread => SeenVersion != CurrentVersion;
+
+    /// <summary>
+    /// The releases to show on launch, newest first: every version since the one last seen (so skipping versions
+    /// doesn't hide their notes), or just the current one for someone who's never seen any
+    /// </summary>
+    public static Release[] Unread()
+    {
+        var current = parse(CurrentVersion);
+
+        if (parse(SeenVersion) is not Version seen || current == null)
+            return [Current];
+
+        var missed = RELEASES
+            .Where(release => parse(release.Version) is Version version && version > seen && version <= current)
+            .OrderByDescending(release => parse(release.Version))
+            .ToArray();
+
+        return missed.Length > 0 ? missed : [Current];
+    }
+
+    private static Version parse(string version) => Version.TryParse(version?.Trim().TrimStart('v'), out var parsed) ? parsed : null;
 
     public static void MarkRead()
     {

@@ -29,7 +29,7 @@ public partial class Vortex : BaseSpace
 
         // Start as if previous notes had been hit
         var noteColors = (Color[])skin.NoteColors.Clone();
-        noteColors.Reverse();
+        Array.Reverse(noteColors);
 
         for (int i = 0; i < squircleCount; i++)
         {
