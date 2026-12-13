@@ -25,11 +25,26 @@ public class Releases
 
     public static async Task<bool> CheckForUpdatesAsync() => await MANAGER.CheckForUpdatesAsync();
 
-    public static async void UpdateToLatest()
+    /// <summary>
+    /// Download and install the latest release. True if the install started (the game is closing), false if
+    /// anything failed so the caller can carry on
+    /// </summary>
+    public static async Task<bool> UpdateToLatest()
     {
-        var release = await DownloadReleaseAsync();
+        try
+        {
+            var release = await DownloadReleaseAsync();
 
-        await InstallUpdateAsync(release);
+            if (release == null)
+                return false;
+
+            return await InstallUpdateAsync(release);
+        }
+        catch (Exception exception)
+        {
+            Logger.Error($"Update: failed: {exception.Message}");
+            return false;
+        }
     }
 
     public static async Task<UpdatumDownloadedAsset> DownloadReleaseAsync(Release release = null)

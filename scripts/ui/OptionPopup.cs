@@ -80,7 +80,11 @@ public partial class OptionPopup : Control
         button.Visible = true;
         button.Pressed += () =>
         {
+            // Choosing an option isn't cancelling: closing here mustn't fire Canceled, or a listener for it (like
+            // the update prompt's "carry on loading") runs alongside the option that was picked
+            choosing = true;
             Hide();
+            choosing = false;
             callback.Call();
         };
 
@@ -98,7 +102,7 @@ public partial class OptionPopup : Control
         {
             Visible = true;
         }
-        else
+        else if (!choosing)
         {
             EmitSignal(SignalName.Canceled);
         }
@@ -112,6 +116,8 @@ public partial class OptionPopup : Control
             })
         );
     }
+
+    private bool choosing;
 
     public void Hide()
     {

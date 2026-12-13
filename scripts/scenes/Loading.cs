@@ -110,8 +110,15 @@ public partial class Loading : BaseScene
             );
     }
 
-    private void updateStep()
+    // Set once an update starts, so nothing else carries on loading the game underneath it
+    private bool updating;
+
+    private async void updateStep()
     {
+        if (updating)
+            return;
+
+        updating = true;
         enter();
 
         progressLabel.Text = $"Downloading {Releases.MANAGER.DownloadedPercentage} %";
@@ -122,11 +129,23 @@ public partial class Loading : BaseScene
             Releases.MANAGER.PropertyChanged -= updateDownloadBar;
             progressLabel.Text = "Installing";
         };
-        Releases.UpdateToLatest();
+        bool installing = await Releases.UpdateToLatest();
+
+        // Download or install failed: say so and load the game as normal
+        if (!installing)
+        {
+            Releases.MANAGER.PropertyChanged -= updateDownloadBar;
+            updating = false;
+            _ = ToastNotification.Notify("Couldn't install the update, try again later or download it from GitHub", 2);
+            mapInitializeStep();
+        }
     }
 
     private void mapInitializeStep()
     {
+        if (updating)
+            return;
+
         int toSync = MapCache.FilesToSync.Value;
         bool allSynced = MapCache.FilesSynced.Value == toSync;
 

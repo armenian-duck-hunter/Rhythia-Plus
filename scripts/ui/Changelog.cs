@@ -15,6 +15,19 @@ public static class Changelog
     public static readonly Release[] RELEASES =
     [
         new(
+            "0.4.3",
+            "Updating works properly again",
+            [
+                new(
+                    "Fixes",
+                    [
+                        "Pressing Update no longer loads into the main menu halfway through the download and crashes later",
+                        "If an update can't be downloaded or installed, the game says so and starts normally",
+                    ]
+                ),
+            ]
+        ),
+        new(
             "0.4.2",
             "Fixes for the start-from slider and Windows updates",
             [
