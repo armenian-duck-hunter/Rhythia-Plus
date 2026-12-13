@@ -105,19 +105,65 @@ public partial class DifficultyGraph : Control
         content.Size = Size / scale;
     }
 
-    private void show(Map map)
+    /// <summary>
+    /// Star rating per stretch of the map. Times stay in map time like the start-from bar, while the ratings
+    /// follow the speed like the star rating on the map
+    /// </summary>
+    public static (List<(double Ms, double Stars)> Sections, double Length, double Overall) Compute(Map map, double speed)
     {
         var notes = map.Notes;
-        double speed = Lobby.Speed;
-
-        // Ratings follow the chosen speed, like the star rating on the map
         var sections = PerformanceCalculator
             .SectionStars(notes)
-            .Select(section => (Ms: section.Ms / speed, Stars: PerformanceCalculator.StarsAtSpeed(section.Stars, speed)))
+            .Select(section => (section.Ms, Stars: PerformanceCalculator.StarsAtSpeed(section.Stars, speed)))
             .ToList();
 
-        double length = Math.Max(map.Length, notes.Length > 0 ? notes.Max(note => note.Millisecond) : 0) / speed;
+        double length = Math.Max(map.Length, notes.Length > 0 ? notes.Max(note => note.Millisecond) : 0);
         double overall = PerformanceCalculator.StarsAtSpeed(PerformanceCalculator.StarRating(notes), speed);
+
+        return (sections, length, overall);
+    }
+
+    private static readonly Dictionary<string, double> preview_starts = [];
+
+    /// <summary>
+    /// Where the song preview starts: 2 seconds before the first difficulty spike of the map
+    /// </summary>
+    public static double PreviewStart(Map map)
+    {
+        if (preview_starts.TryGetValue(map.Name, out double cached))
+            return cached;
+
+        double start = 0;
+
+        try
+        {
+            var sections = PerformanceCalculator.SectionStars(map.Notes);
+
+            if (sections.Count > 0)
+            {
+                // The first spike within 2 stars of the map's hardest, followed up to its peak
+                double threshold = sections.Max(section => section.Stars) - 2;
+                int index = sections.FindIndex(section => section.Stars >= threshold);
+
+                while (index + 1 < sections.Count && sections[index + 1].Stars >= sections[index].Stars)
+                    index++;
+
+                start = Math.Max(0, sections[index].Ms - 2000);
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.Error(exception);
+        }
+
+        preview_starts[map.Name] = start;
+        return start;
+    }
+
+    private void show(Map map)
+    {
+        double speed = Lobby.Speed;
+        var (sections, length, overall) = Compute(map, speed);
 
         title.Text = $"{map.PrettyTitle}  ·  {map.DifficultyName}";
 
@@ -162,6 +208,22 @@ public partial class DifficultyGraphPlot : Control
     private double top = 1;
     private Vector2? hover;
 
+    /// <summary>
+    /// Called with the map time when the graph is clicked
+    /// </summary>
+    public Action<double> Seek;
+
+    /// <summary>
+    /// Where the song is, drawn as a line while it plays
+    /// </summary>
+    public Func<double?> Playhead;
+
+    /// <summary>
+    /// Map times of missed notes, drawn as red ticks, and where the player failed (-1 for none)
+    /// </summary>
+    public List<double> Misses = [];
+    public double DeathMs = -1;
+
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Stop;
@@ -188,6 +250,21 @@ public partial class DifficultyGraphPlot : Control
             hover = motion.Position;
             QueueRedraw();
         }
+        else if (
+            @event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click
+            && Seek != null
+            && area.HasPoint(click.Position)
+        )
+        {
+            Seek(Math.Clamp((click.Position.X - area.Position.X) / area.Size.X * length, 0, length));
+            AcceptEvent();
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (Playhead != null && IsVisibleInTree())
+            QueueRedraw();
     }
 
     private Rect2 area => new(left_margin, 6, Size.X - left_margin - 8, Size.Y - bottom_margin - 6);
@@ -207,6 +284,31 @@ public partial class DifficultyGraphPlot : Control
             < 8 => new Color(1f, 0.35f, 0.4f),
             _ => new Color(0.75f, 0.45f, 1f),
         };
+
+    /// <summary>
+    /// The line's star rating at a time, between the two nearest sections
+    /// </summary>
+    private double starsAt(double ms)
+    {
+        if (sections.Count == 0)
+            return 0;
+
+        if (ms <= sections[0].Ms)
+            return sections[0].Stars;
+
+        for (int i = 1; i < sections.Count; i++)
+        {
+            if (ms <= sections[i].Ms)
+            {
+                var (fromMs, fromStars) = sections[i - 1];
+                var (toMs, toStars) = sections[i];
+                double t = (ms - fromMs) / Math.Max(1, toMs - fromMs);
+                return fromStars + (toStars - fromStars) * t;
+            }
+        }
+
+        return sections[^1].Stars;
+    }
 
     public override void _Draw()
     {
@@ -244,6 +346,19 @@ public partial class DifficultyGraphPlot : Control
             );
         }
 
+        // The fail point, under the line
+        if (DeathMs >= 0 && DeathMs <= length)
+        {
+            float x = xAt(DeathMs);
+            DrawLine(new Vector2(x, plotArea.Position.Y), new Vector2(x, plotArea.End.Y), new Color(1, 0.85f, 0.3f), 2);
+        }
+
+        if (Playhead?.Invoke() is double playhead && playhead <= length)
+        {
+            float x = xAt(playhead);
+            DrawLine(new Vector2(x, plotArea.Position.Y), new Vector2(x, plotArea.End.Y), Colors.White, 2);
+        }
+
         if (sections.Count < 2)
             return;
 
@@ -266,6 +381,18 @@ public partial class DifficultyGraphPlot : Control
         var points = sections.Select(section => new Vector2(xAt(section.Ms), yAt(section.Stars))).ToArray();
         var colors = sections.Select(section => colorFor(section.Stars)).ToArray();
         DrawPolylineColors(points, colors, 2, true);
+
+        // Misses as small crosses sitting on the line
+        var missColor = new Color(1, 0.3f, 0.35f);
+
+        foreach (double miss in Misses)
+        {
+            var cross = new Vector2(xAt(miss), yAt(starsAt(miss)));
+            DrawLine(cross + new Vector2(-4, -4), cross + new Vector2(4, 4), Colors.Black, 4, true);
+            DrawLine(cross + new Vector2(-4, 4), cross + new Vector2(4, -4), Colors.Black, 4, true);
+            DrawLine(cross + new Vector2(-4, -4), cross + new Vector2(4, 4), missColor, 2, true);
+            DrawLine(cross + new Vector2(-4, 4), cross + new Vector2(4, -4), missColor, 2, true);
+        }
 
         // The map's overall rating for comparison
         float overallY = yAt(overall);

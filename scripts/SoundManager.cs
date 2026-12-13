@@ -297,7 +297,7 @@ public partial class SoundManager : Node, ISkinnable
         PlayJukebox(map, setRichPresence);
     }
 
-    public static void StartMapSelectionPlayback(Map map, bool setRichPresence = true)
+    public static void StartMapSelectionPlayback(Map map, bool setRichPresence = true, bool fromSpike = false)
     {
         // Selecting a map behind the editor (like saving it) shouldn't start its preview
         if (map == null || MapEditor.IsOpen)
@@ -324,7 +324,10 @@ public partial class SoundManager : Node, ISkinnable
         }
 
         Song.Stream = Util.Audio.LoadFromFile($"{MapUtil.FolderOf(map)}/audio.{map.AudioExt}");
-        Song.Play(0);
+
+        // Picking a map previews its first difficulty spike
+        double from = fromSpike ? DifficultyGraph.PreviewStart(map) / 1000 : 0;
+        Song.Play(from < (Song.Stream?.GetLength() ?? 0) - 1 ? (float)from : 0);
 
         Instance.JukeboxPlayed?.Invoke(map);
 

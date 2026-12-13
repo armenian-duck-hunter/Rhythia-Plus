@@ -5,7 +5,7 @@ using Godot;
 
 /// <summary>
 /// Performance points (pp). Map difficulty comes from jump distance, speed and direction changes, a play's pp from
-/// how centered its hits were, how many notes it missed, and its speed multiplier
+/// how centered its hits were and how many notes it missed, with the map rated at the speed it was played at
 /// </summary>
 public static class PerformanceCalculator
 {
@@ -53,7 +53,7 @@ public static class PerformanceCalculator
     /// <summary>
     /// Bumped when only the pp formula changes: plays get recalculated, star ratings don't
     /// </summary>
-    public const int PP_VERSION = 8;
+    public const int PP_VERSION = 9;
 
     // Measured across the map library: at 1.5x the difficulty math gives ~1.4x the stars
     private const double speed_star_exponent = 0.82;
@@ -267,6 +267,47 @@ public static class PerformanceCalculator
     public static double StarsAtSpeed(double stars, double speed) => stars * Math.Pow(Math.Max(speed, 0.01), speed_star_exponent);
 
     /// <summary>
+    /// Raw difficulty at a speed: the raw value whose star rating matches the map's rating at that speed, so pp
+    /// follows the same speed curve as the stars shown in song select
+    /// </summary>
+    public static double RawAtSpeed(double raw, double speed)
+    {
+        if (raw <= 0 || Math.Abs(speed - 1) < 1e-6)
+            return raw;
+
+        double target = StarsAtSpeed(Stars(raw), speed);
+
+        // Stars rises steadily with raw, so search for the raw that gives the target rating
+        double low = 0;
+        double high = Math.Max(raw, 1);
+
+        while (Stars(high) < target && high < 1e12)
+            high *= 2;
+
+        for (int i = 0; i < 80; i++)
+        {
+            double middle = (low + high) / 2;
+
+            if (Stars(middle) < target)
+                low = middle;
+            else
+                high = middle;
+        }
+
+        return (low + high) / 2;
+    }
+
+    /// <summary>
+    /// How much a speed changes a map's pp: its full pp rated at that speed over its full pp at 1x
+    /// </summary>
+    public static double SpeedMultiplier(double raw, int noteCount, double speed)
+    {
+        double normal = MaxPP(raw, noteCount);
+
+        return normal > 0 ? MaxPP(RawAtSpeed(raw, speed), noteCount) / normal : speed;
+    }
+
+    /// <summary>
     /// pp for hitting notes worth this much difficulty dead center, at 1x. Its own curve, so retuning the star scale
     /// doesn't move pp
     /// </summary>
@@ -356,22 +397,23 @@ public static class PerformanceCalculator
 
         var (raw, mass) = Analyze(notes, hit, order);
 
-        double fullPP = MaxPP(fullRaw, notes.Count);
+        // The map is rated at the speed it was played at
+        double fullPP = MaxPP(RawAtSpeed(fullRaw, speed), notes.Count);
 
         if (fullPP <= 0)
             return 0;
 
         double coverage =
             (1 - coverage_note_share) * Math.Clamp(mass / fullMass, 0, 1) + coverage_note_share * Math.Clamp((double)hits / notes.Count, 0, 1);
-        double hitDifficulty = Math.Pow(Math.Clamp(MaxPP(raw, notes.Count) / fullPP, 0, 1), hit_difficulty_exponent);
+        double hitDifficulty = Math.Pow(Math.Clamp(MaxPP(RawAtSpeed(raw, speed), notes.Count) / fullPP, 0, 1), hit_difficulty_exponent);
 
-        return Calculate(fullPP, judged, hits, weightedMisses, precisionSum, speed) * coverage * hitDifficulty;
+        return Calculate(fullPP, judged, hits, weightedMisses, precisionSum) * coverage * hitDifficulty;
     }
 
     /// <summary>
     /// pp for a play. Where misses happen doesn't matter, only how many, weighted by <see cref="MissWeights"/>
     /// </summary>
-    public static double Calculate(double maxPP, int noteCount, uint hits, double misses, double precisionSum, double speed)
+    public static double Calculate(double maxPP, int noteCount, uint hits, double misses, double precisionSum)
     {
         if (noteCount <= 0 || hits == 0)
             return 0;
@@ -381,7 +423,7 @@ public static class PerformanceCalculator
         double hitRatio = Math.Clamp(1 - misses / noteCount, 0, 1);
         double missValue = Math.Pow(hitRatio, hit_ratio_exponent) * Math.Pow(miss_penalty, misses);
 
-        return maxPP * speed * precisionValue * missValue;
+        return maxPP * precisionValue * missValue;
     }
 
     /// <summary>

@@ -165,13 +165,33 @@ public partial class MapInfoContainer : Panel, ISkinnable
         Callable.From(updatePPMultiplier).CallDeferred();
     }
 
+    private string rawMap;
+    private double rawValue;
+
+    /// <summary>
+    /// How much the speed changes this map's pp. Its raw difficulty is worked out once per map
+    /// </summary>
+    private double speedMultiplier(double speed)
+    {
+        if (Map == null)
+            return speed;
+
+        if (rawMap != Map.Name)
+        {
+            rawMap = Map.Name;
+            rawValue = PerformanceCalculator.Analyze(Map.Notes).Raw;
+        }
+
+        return PerformanceCalculator.SpeedMultiplier(rawValue, Map.Notes.Length, speed);
+    }
+
     private void updatePPMultiplier()
     {
         var modifiers = Lobby.Modifiers;
         bool ranked = modifiers.All(mod => mod.Rankable);
 
-        // pp scales with speed, and the modifier bonuses add on top
-        double total = PerformanceCalculator.ModifierMultiplier(modifiers) * Lobby.Speed;
+        // The map is rated at the chosen speed, and the modifier bonuses add on top
+        double total = PerformanceCalculator.ModifierMultiplier(modifiers) * speedMultiplier(Lobby.Speed);
 
         string text = ranked ? $"{total:0.0##}x pp" : "No pp";
         var color =
@@ -575,6 +595,7 @@ public partial class MapInfoContainer : Panel, ISkinnable
 
         Map = map;
         Name = map.Name;
+        updatePPMultiplier();
 
         // Transition
 

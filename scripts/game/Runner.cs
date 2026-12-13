@@ -613,7 +613,10 @@ public partial class Runner : Node3D
             Stats.Instance.ForceUpdate();
         }
 
-        PPDatabase.Record(Attempt, autoplayEnabled);
+        // Total pp before and after, so the results can show what this play added
+        double totalBefore = PPDatabase.TotalPP();
+        Attempt.RecordedPP = PPDatabase.Record(Attempt, autoplayEnabled);
+        Attempt.PPGain = PPDatabase.TotalPP() - totalBefore;
 
         if (results)
         {
@@ -649,6 +652,7 @@ public partial class Runner : Node3D
                 Attempt.Sum++;
                 Attempt.Accuracy = Math.Floor((float)Attempt.Hits / Attempt.Sum * 10000) / 100;
                 Attempt.Combo++;
+                Attempt.MaxCombo = Math.Max(Attempt.MaxCombo, Attempt.Combo);
                 Attempt.ComboMultiplierProgress++;
                 Attempt.LastHitColour = SkinManager.Instance.Skin.NoteColors[noteIndex % SkinManager.Instance.Skin.NoteColors.Length];
                 Attempt.Score += hitScore;
@@ -684,6 +688,7 @@ public partial class Runner : Node3D
                 Attempt.Sum++;
                 Attempt.Accuracy = Mathf.Floor((float)Attempt.Hits / Attempt.Sum * 10000) / 100;
                 Attempt.Combo = 0;
+                Attempt.MissTimes.Add(Attempt.Map.Notes[noteIndex].Millisecond);
                 Attempt.ComboMultiplierProgress = 0;
                 Attempt.ComboMultiplier = Math.Max(1, Attempt.ComboMultiplier - 1);
 

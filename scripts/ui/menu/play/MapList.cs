@@ -526,7 +526,7 @@ public partial class MapList : Panel, ISkinnable
         {
             MapManager.Select(map);
             SceneManager.Space?.UpdateMap(map);
-            SoundManager.StartMapSelectionPlayback(map);
+            SoundManager.StartMapSelectionPlayback(map, true, true);
 
             if (selectedMapID != null && mapButtons.TryGetValue(selectedMapID, out var oldButton))
             {

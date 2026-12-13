@@ -117,6 +117,23 @@ public partial class Attempt : RefCounted
     public uint Sum = 0;
     public uint Score = 0;
     public uint Combo = 0;
+    public uint MaxCombo = 0;
+
+    /// <summary>
+    /// Map time of every missed note, for the results graph
+    /// </summary>
+    public List<double> MissTimes = [];
+
+    /// <summary>
+    /// The pp this play was recorded with (null if it gave none), and how much it raised your total
+    /// </summary>
+    public double? RecordedPP;
+    public double PPGain;
+
+    /// <summary>
+    /// Built from a saved score to show its results, not played
+    /// </summary>
+    public bool FromScore;
     public uint ComboMultiplier = 1;
     public uint ComboMultiplierProgress = 0;
     public uint ComboMultiplierIncrement = 0;

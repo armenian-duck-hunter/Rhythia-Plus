@@ -11,6 +11,7 @@
 [ext_resource type="Shader" uid="uid://cqqs8uux7hqyb" path="res://scripts/shaders/ui_blur.gdshader" id="5_eo0oh"]
 [ext_resource type="Shader" uid="uid://5sq1jdmlom6w" path="res://scripts/shaders/dotted.gdshader" id="8_ldb53"]
 [ext_resource type="Texture2D" uid="uid://baivqqkfll133" path="res://textures/RhythiaSquircle.png" id="10_00qb5"]
+[ext_resource type="Script" uid="uid://dqi64p5jl23cv" path="res://scripts/ui/menu/VersionLabel.cs" id="11_vlabel"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_6rn6l"]
 shader = ExtResource("2_oatel")
@@ -98,6 +99,7 @@ bg_color = Color(1, 1, 1, 1)
 
 [node name="SceneResults" type="Node" unique_id=11944572]
 script = ExtResource("1_llpx6")
+UseMenuSpace = true
 
 [node name="Background" type="ColorRect" parent="." unique_id=1514676561]
 anchors_preset = 15
@@ -379,9 +381,10 @@ grow_vertical = 2
 theme_override_fonts/normal_font = ExtResource("2_f4qdi")
 theme_override_font_sizes/normal_font_size = 18
 bbcode_enabled = true
-text = "Rhythia"
+text = "Rhythia+ [font_size=12][color=ffffffa0]{0}"
 shortcut_keys_enabled = false
 vertical_alignment = 1
+script = ExtResource("11_vlabel")
 
 [node name="Label" type="Label" parent="TopBar" unique_id=424784939]
 layout_mode = 1

@@ -15,6 +15,38 @@ public static class Changelog
     public static readonly Release[] RELEASES =
     [
         new(
+            "0.4.5",
+            "A new results screen and speed-rated pp",
+            [
+                new(
+                    "Results",
+                    [
+                        "New results screen with accuracy, score, max combo, notes hit, misses and pp",
+                        "Shows how much your total pp went up, including when you beat your own score",
+                        "The difficulty graph replaces the hit graph, with your misses marked on the line",
+                        "Maps without a cover show the menu background",
+                        "Clicking View on a score opens its results, with Watch Replay from there",
+                    ]
+                ),
+                new(
+                    "pp",
+                    [
+                        "Maps are now rated at the speed you play them, so speed-ups are worth more on harder maps",
+                        "The pp multiplier next to Speed in song select shows this for the selected map",
+                        "Your existing plays are recalculated",
+                    ]
+                ),
+                new(
+                    "Song Select",
+                    [
+                        "The song preview starts 2 seconds before the map's first difficulty spike",
+                        "The difficulty graph shows the map's normal song time at any speed",
+                    ]
+                ),
+                new("Interface", ["Rhythia+ panels blur what's behind them"]),
+            ]
+        ),
+        new(
             "0.4.4",
             "A cleaner look for the Rhythia+ menus",
             [

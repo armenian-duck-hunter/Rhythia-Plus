@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using S = MultiplayerStyle;
 
 public partial class Results : BaseScene
 {
@@ -31,45 +32,9 @@ public partial class Results : BaseScene
 
         var attempt = Game.Attempt;
 
-        holder.GetNode<Label>("Title").Text = (attempt.IsReplay ? "[REPLAY] " : "") + attempt.Map.PrettyTitle;
-        holder.GetNode<Label>("Difficulty").Text = attempt.Map.DifficultyName;
-        holder.GetNode<Label>("Mappers").Text = $"by {attempt.Map.PrettyMappers}";
-        var accuracyLabel = holder.GetNode<Label>("Accuracy");
-        accuracyLabel.Text = $"{attempt.Accuracy:F2}%";
+        buildLayout(attempt);
 
-        // Aim accuracy under it
-        var aimLabel = holder.GetNodeOrNull<Label>("AimAccuracy");
-
-        if (aimLabel == null)
-        {
-            aimLabel = new Label { Name = "AimAccuracy", MouseFilter = Control.MouseFilterEnum.Ignore };
-            aimLabel.AddThemeFontSizeOverride("font_size", 18);
-            aimLabel.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.65f));
-            holder.AddChild(aimLabel);
-        }
-
-        aimLabel.Text = $"Aim accuracy: {attempt.AimAccuracy:F2}%";
-        aimLabel.Position = accuracyLabel.Position + new Vector2(4, accuracyLabel.Size.Y - 6);
-        holder.GetNode<Label>("Score").Text = $"{Util.String.PadMagnitude(attempt.Score)}";
-        holder.GetNode<Label>("Hits").Text = $"{Util.String.PadMagnitude(attempt.Hits)} / {Util.String.PadMagnitude(attempt.Sum)}";
-        holder.GetNode<Label>("Status").Text =
-            attempt.IsReplay ? attempt.Replays[0].Status
-            : attempt.Alive ? (attempt.Qualifies ? "PASSED" : "DISQUALIFIED")
-            : "FAILED";
-        holder.GetNode<Label>("Speed").Text = $"{attempt.Speed:F2}x";
-
-        HBoxContainer modifiersContainer = holder.GetNode("Modifiers").GetNode<HBoxContainer>("HBoxContainer");
-        TextureRect modTemplate = modifiersContainer.GetNode<TextureRect>("ModifierTemplate");
-
-        foreach (var mod in attempt.Modifiers)
-        {
-            TextureRect icon = modTemplate.Duplicate() as TextureRect;
-
-            icon.Visible = true;
-            icon.Texture = Util.Misc.GetModIcon(mod.Name);
-
-            modifiersContainer.AddChild(icon);
-        }
+        bool hasCover = false;
 
         if (attempt.Map.CoverBuffer != null)
         {
@@ -78,8 +43,14 @@ public partial class Results : BaseScene
             {
                 cover.Texture = ImageTexture.CreateFromImage(img);
                 GetNode<TextureRect>("CoverBackground").Texture = cover.Texture;
+                hasCover = true;
             }
         }
+
+        // Without a cover the menu's space shows through instead of a flat background
+        GetNode<CanvasItem>("Background").Visible = hasCover;
+        GetNode<CanvasItem>("CoverBackground").Visible = hasCover;
+        cover.Visible = hasCover;
 
         // if (SettingsManager.Instance.Settings.AutoplayJukebox.Value && LegacyRunner.CurrentAttempt.Map.AudioBuffer != null)
 
@@ -99,6 +70,15 @@ public partial class Results : BaseScene
         }
 
         Button replayButton = footer.GetNode<Button>("Replay");
+
+        foreach (string name in new[] { "Back", "Play", "Replay" })
+        {
+            var button = footer.GetNode<Button>(name);
+            button.Flat = false;
+            button.AddThemeFontOverride("font", S.BOLD);
+            button.AddThemeFontSizeOverride("font_size", 18);
+            S.Colorize(button, name == "Play" ? S.ACCENT : Colors.White);
+        }
 
         footer.GetNode<Button>("Back").Pressed += Stop;
         footer.GetNode<Button>("Play").Pressed += Replay;
@@ -132,6 +112,187 @@ public partial class Results : BaseScene
                 Game.Play(MapParser.Decode(replay.MapFilePath), replay.Speed, replay.StartFrom, replay.CameraMode, replay.Modifiers, null, [replay]);
             }
         };
+    }
+
+    private Control content;
+
+    /// <summary>
+    /// The results, laid out like the other menus: see-through black cards with the stats, and the map's difficulty
+    /// graph with your misses at the bottom
+    /// </summary>
+    private void buildLayout(Attempt attempt)
+    {
+        // The scene's own labels and hit graph are replaced by this layout
+        foreach (var child in holder.GetChildren())
+        {
+            if (child is CanvasItem item)
+                item.Visible = false;
+        }
+
+        content = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+        holder.AddChild(content);
+        holder.Resized += updateLayout;
+
+        var margin = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        margin.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        margin.AddThemeConstantOverride("margin_left", 32);
+        margin.AddThemeConstantOverride("margin_right", 32);
+        margin.AddThemeConstantOverride("margin_top", 20);
+        margin.AddThemeConstantOverride("margin_bottom", 20);
+        content.AddChild(margin);
+
+        var column = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        column.AddThemeConstantOverride("separation", 12);
+        margin.AddChild(column);
+
+        var map = attempt.Map;
+        double stars = PerformanceCalculator.StarsAtSpeed(PerformanceCalculator.StarRating(map.Notes), attempt.Speed);
+
+        // Header: title, status, map info, speed and modifiers
+        var header = new HBoxContainer();
+        header.AddThemeConstantOverride("separation", 16);
+        column.AddChild(header);
+
+        var titles = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        titles.AddThemeConstantOverride("separation", 2);
+        header.AddChild(titles);
+
+        var title = S.Label((attempt.IsReplay && !attempt.FromScore ? "[REPLAY] " : "") + map.PrettyTitle, 34, S.BLACK);
+        title.ClipText = true;
+        title.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        titles.AddChild(title);
+
+        var info = S.Label($"{map.DifficultyName}  ·  by {map.PrettyMappers}  ·  {stars:0.00}★", 16, S.MEDIUM, S.DIM);
+        info.ClipText = true;
+        info.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        titles.AddChild(info);
+
+        var modsRow = new HBoxContainer();
+        modsRow.AddThemeConstantOverride("separation", 8);
+        modsRow.AddChild(S.Label($"{attempt.Speed:0.00}x", 18, S.BOLD));
+
+        foreach (var mod in attempt.Modifiers)
+        {
+            modsRow.AddChild(
+                new TextureRect
+                {
+                    Texture = Util.Misc.GetModIcon(mod.Name),
+                    CustomMinimumSize = new Vector2(26, 26),
+                    ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                    StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                    TooltipText = mod.Name,
+                }
+            );
+        }
+
+        titles.AddChild(modsRow);
+
+        string status =
+            attempt.IsReplay ? attempt.Replays[0].Status
+            : attempt.Alive ? (attempt.Qualifies ? "PASSED" : "DISQUALIFIED")
+            : "FAILED";
+        var statusColor =
+            status == "PASSED" ? S.GREEN
+            : status == "FAILED" ? S.RED
+            : S.YELLOW;
+        var statusPill = S.Pill(status, statusColor, 20);
+        statusPill.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+        header.AddChild(statusPill);
+
+        // Stats
+        var stats = new HBoxContainer();
+        stats.AddThemeConstantOverride("separation", 10);
+        column.AddChild(stats);
+
+        // Older saved scores may not have their aim accuracy
+        bool aimKnown = !attempt.FromScore || PPDatabase.GetAimAccuracy(attempt.Replays[0].ID) != null;
+        stats.AddChild(statCard("ACCURACY", $"{attempt.Accuracy:F2}%", aimKnown ? $"Aim accuracy: {attempt.AimAccuracy:F2}%" : null));
+        stats.AddChild(statCard("SCORE", $"{attempt.Score:N0}"));
+        stats.AddChild(statCard("MAX COMBO", $"{attempt.MaxCombo:N0}x"));
+        stats.AddChild(statCard("NOTES", $"{attempt.Hits:N0} / {map.Notes.Length:N0}"));
+        stats.AddChild(statCard("MISSES", $"{attempt.Misses:N0}", null, attempt.Misses == 0 ? S.GREEN : null));
+
+        if (attempt.FromScore)
+        {
+            stats.AddChild(
+                attempt.RecordedPP is double saved
+                    ? statCard("PP", $"{saved:N0}pp")
+                    : statCard("PP", "0pp", attempt.Alive ? "Unranked" : "Failed", S.FAINT)
+            );
+        }
+        else if (attempt.RecordedPP is double pp)
+        {
+            string gain = $"+{Math.Max(0, attempt.PPGain):N0}pp total";
+            stats.AddChild(statCard("PP", $"{pp:N0}pp", gain, null, attempt.PPGain >= 0.5 ? S.GREEN : S.FAINT));
+        }
+        else if (attempt.IsReplay)
+        {
+            stats.AddChild(statCard("PP", $"{attempt.PP:N0}pp", "Replay"));
+        }
+        else
+        {
+            string reason =
+                !attempt.Alive ? "Failed"
+                : map.Wip ? "WIP map"
+                : "Unranked";
+            stats.AddChild(statCard("PP", "0pp", reason, S.FAINT));
+        }
+
+        // Difficulty over the song, with the misses. Click it to hear that part
+        var graphCard = S.MenuCard(out var graphContent, 0.7f, 14, 12);
+        graphCard.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        column.AddChild(graphCard);
+
+        var (sections, length, overall) = DifficultyGraph.Compute(map, attempt.Speed);
+        var plot = new DifficultyGraphPlot
+        {
+            Misses = attempt.MissTimes,
+            DeathMs = attempt.Alive || (attempt.IsReplay && !attempt.FromScore) ? -1 : attempt.DeathTime,
+            Seek = ms =>
+            {
+                if (!SoundManager.Song.Playing)
+                    SoundManager.Song.Play();
+
+                SoundManager.Song.Seek((float)(ms / 1000));
+            },
+            Playhead = () => SoundManager.Song.Playing ? SoundManager.Song.GetPlaybackPosition() * 1000 : null,
+        };
+        plot.Set(sections, length, overall);
+        graphContent.AddChild(plot);
+
+        Callable.From(updateLayout).CallDeferred();
+    }
+
+    private static PanelContainer statCard(string caption, string value, string note = null, Color? valueColor = null, Color? noteColor = null)
+    {
+        var card = S.MenuCard(out var inner, 0.55f, 16, 12);
+        card.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+
+        var column = new VBoxContainer();
+        column.AddThemeConstantOverride("separation", 0);
+        inner.AddChild(column);
+
+        column.AddChild(S.Label(caption, 11, S.BOLD, S.FAINT));
+        column.AddChild(S.Label(value, 26, S.BLACK, valueColor));
+
+        if (note != null)
+            column.AddChild(S.Label(note, 12, S.MEDIUM, noteColor ?? S.DIM));
+
+        return card;
+    }
+
+    private const float bar_height = 72;
+
+    private void updateLayout()
+    {
+        if (content == null || holder.Size.X <= 0 || holder.Size.Y <= 0)
+            return;
+
+        float scale = S.UiScale(holder.Size);
+        var area = holder.Size - new Vector2(0, bar_height * 2);
+        content.Position = new Vector2(0, bar_height);
+        content.Scale = new Vector2(scale, scale);
+        content.Size = area / scale;
     }
 
     public override void _Process(double delta)
@@ -173,6 +334,9 @@ public partial class Results : BaseScene
     public override void Load()
     {
         base.Load();
+
+        SceneManager.Space?.UpdateState(false);
+        SceneManager.Space?.UpdateMap(Game.Attempt.Map);
 
         DisplayServer.WindowSetVsyncMode(
             SettingsManager.Instance.Settings.VSyncMenus ? DisplayServer.VSyncMode.Adaptive : DisplayServer.VSyncMode.Disabled

@@ -20,6 +20,8 @@ public static class MultiplayerStyle
     public static readonly Color SILVER = new(0.8f, 0.85f, 0.92f);
     public static readonly Color BRONZE = new(0.86f, 0.56f, 0.33f);
 
+    private static readonly Shader blur_shader = GD.Load<Shader>("res://scripts/shaders/ui_blur.gdshader");
+
     public static readonly Theme THEME = GD.Load<Theme>("res://themes/theme.tres");
     public static readonly Font REGULAR = loadSharpFont("res://fonts/Roboto/Roboto-Regular.ttf");
     public static readonly Font MEDIUM = loadSharpFont("res://fonts/Roboto/Roboto-Medium.ttf");
@@ -116,10 +118,34 @@ public static class MultiplayerStyle
 
     public static PanelContainer Card(Color? bg = null, int padX = 16, int padY = 12)
     {
+        var color = bg ?? CARD_COLOR;
         var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Pass };
-        card.AddThemeStyleboxOverride("panel", Box(bg ?? CARD_COLOR, 4, padX, padY));
+
+        // See-through black panels blur what's behind them: the blur shader fills the box with the blurred screen,
+        // darkened as much as the black would have. Lighter panels (often inside another card) stay plain, since
+        // they'd blur the screen from before their parent card was drawn
+        if (color.R < 0.01f && color.G < 0.01f && color.B < 0.01f && color.A >= 0.5f && color.A < 1)
+        {
+            card.AddThemeStyleboxOverride("panel", Box(Colors.White, 4, padX, padY));
+            card.Material = Blur(1 - color.A);
+        }
+        else
+        {
+            card.AddThemeStyleboxOverride("panel", Box(color, 4, padX, padY));
+        }
 
         return card;
+    }
+
+    /// <summary>
+    /// The blur behind see-through panels, at a brightness
+    /// </summary>
+    public static ShaderMaterial Blur(float brightness = 1)
+    {
+        var material = new ShaderMaterial { Shader = blur_shader };
+        material.SetShaderParameter("brightness", brightness);
+
+        return material;
     }
 
     public static Button Button(string text, Action onPressed, Color? color = null, int size = 16, int minWidth = 0, int height = 40)
@@ -162,6 +188,47 @@ public static class MultiplayerStyle
         button.AddThemeColorOverride("font_hover_color", Colors.White);
         button.AddThemeColorOverride("font_pressed_color", Colors.White);
         button.AddThemeColorOverride("font_disabled_color", new Color(1, 1, 1, 0.4f));
+    }
+
+    /// <summary>
+    /// Panel shaped like the main menu's buttons: the small top-left and bottom-left corners and a red left edge,
+    /// over a blur of whatever is behind it. Add its contents to <paramref name="content"/>
+    /// </summary>
+    public static PanelContainer MenuCard(out MarginContainer content, float alpha = 0.47f, int padX = 16, int padY = 12)
+    {
+        var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+        card.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+
+        // The blur shader keeps the box's shape and alpha but fills it with the blurred screen
+        var blurBox = menuBox(Colors.White);
+        var blur = new Panel { MouseFilter = Control.MouseFilterEnum.Ignore, Material = Blur() };
+        blur.AddThemeStyleboxOverride("panel", blurBox);
+        card.AddChild(blur);
+
+        var tintBox = menuBox(new Color(0, 0, 0, alpha));
+        tintBox.BorderWidthLeft = 2;
+        tintBox.BorderColor = ACCENT;
+        var tint = new Panel { MouseFilter = Control.MouseFilterEnum.Ignore };
+        tint.AddThemeStyleboxOverride("panel", tintBox);
+        card.AddChild(tint);
+
+        content = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Pass };
+        content.AddThemeConstantOverride("margin_left", padX);
+        content.AddThemeConstantOverride("margin_right", padX);
+        content.AddThemeConstantOverride("margin_top", padY);
+        content.AddThemeConstantOverride("margin_bottom", padY);
+        card.AddChild(content);
+
+        return card;
+    }
+
+    private static StyleBoxFlat menuBox(Color bg)
+    {
+        var box = Box(bg, 8, 0, 0);
+        box.CornerRadiusTopLeft = 2;
+        box.CornerRadiusBottomLeft = 2;
+
+        return box;
     }
 
     /// <summary>
