@@ -521,6 +521,9 @@ public partial class MapEditor : CanvasLayer
 
         SoundManager.Song.StreamPaused = false;
         SoundManager.RefreshMenuMusicPlayback();
+
+        Stats.Save();
+        Stats.Instance.ForceUpdate();
     }
 
     private void tryClose() => confirmUnsaved("Close the editor", close);
@@ -619,10 +622,21 @@ public partial class MapEditor : CanvasLayer
 
     // Playback
 
+    // Editor time not yet added to the stats, which count whole seconds
+    private double editorSeconds;
+
     public override void _Process(double delta)
     {
         if (!root.Visible)
             return;
+
+        editorSeconds += delta;
+
+        if (editorSeconds >= 1)
+        {
+            Stats.Instance.EditorPlaytime += (ulong)editorSeconds;
+            editorSeconds -= Math.Floor(editorSeconds);
+        }
 
         if (player.Playing)
         {

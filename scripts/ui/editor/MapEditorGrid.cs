@@ -204,6 +204,17 @@ public partial class MapEditorGrid(MapEditor editor) : Control
         var target = placement(dragOriginal[dragging] + (at - dragStart));
         var shift = target - dragOriginal[dragging];
 
+        // Keep the whole group on the board: the grabbed note is already clamped, the rest stop at the edge with it
+        float limit = quantum ? MapEditor.QUANTUM_LIMIT : 1;
+        float minX = dragOriginal.Values.Min(position => position.X);
+        float maxX = dragOriginal.Values.Max(position => position.X);
+        float minY = dragOriginal.Values.Min(position => position.Y);
+        float maxY = dragOriginal.Values.Max(position => position.Y);
+        shift = new Vector2(
+            Mathf.Clamp(shift.X, Math.Min(0, -limit - minX), Math.Max(0, limit - maxX)),
+            Mathf.Clamp(shift.Y, Math.Min(0, -limit - minY), Math.Max(0, limit - maxY))
+        );
+
         if (shift.LengthSquared() < 0.0001f)
             return;
 
@@ -254,6 +265,21 @@ public partial class MapEditorGrid(MapEditor editor) : Control
     {
         if ((dragging != null) && !Input.IsMouseButtonPressed(MouseButton.Left))
             release();
+    }
+
+    /// <summary>
+    /// Notes off the side of the board can be drawn outside this control, so clicks there still count when they land
+    /// on a note at the playhead or the selection box. Anywhere else outside belongs to the panels around the grid
+    /// </summary>
+    public override bool _HasPoint(Vector2 point)
+    {
+        if (new Rect2(Vector2.Zero, Size).HasPoint(point))
+            return true;
+
+        if (editor == null || side <= 0)
+            return false;
+
+        return noteAtPlayhead(toGrid(point)) != null || (selectionBox() is Rect2 box && box.HasPoint(point));
     }
 
     private EditorNote noteAtPlayhead(Vector2 at)

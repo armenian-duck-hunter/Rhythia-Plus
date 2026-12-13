@@ -411,6 +411,11 @@ public partial class MapEditor
     public float QuantumStep => 1f / Math.Max(1, Settings.QuantumDivisions);
 
     /// <summary>
+    /// How far from the middle off-grid notes can go: a cell past the board's edge
+    /// </summary>
+    public const float QUANTUM_LIMIT = 2.5f;
+
+    /// <summary>
     /// Snap points are centered on the middle of the grid, so the nine cell centers are always among them, shifted
     /// by the offset. Positions past the board edge are allowed, up to a cell beyond it
     /// </summary>
@@ -420,7 +425,7 @@ public partial class MapEditor
         float start = offset * step;
         float snapped = start + Mathf.Round((value - start) / step) * step;
 
-        return (float)Math.Round(Mathf.Clamp(snapped, -2.5f, 2.5f), 4);
+        return (float)Math.Round(Mathf.Clamp(snapped, -QUANTUM_LIMIT, QUANTUM_LIMIT), 4);
     }
 
     /// <summary>

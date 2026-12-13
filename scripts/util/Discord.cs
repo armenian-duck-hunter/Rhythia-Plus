@@ -12,6 +12,15 @@ public class Discord
 
         Client.Initialize();
 
-        Client.SetPresence(new RichPresence() { Assets = new Assets() { LargeImageKey = "short" } });
+        string version = (string)Godot.ProjectSettings.GetSetting("application/config/version");
+
+        // The "Playing ..." title is the Discord application's name, so Rhythia+ goes in the details and the logo text
+        Client.SetPresence(
+            new RichPresence()
+            {
+                Details = $"Rhythia+ {version}",
+                Assets = new Assets() { LargeImageKey = "short", LargeImageText = "Rhythia+" },
+            }
+        );
     }
 }

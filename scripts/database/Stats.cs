@@ -34,6 +34,11 @@ public class Stats
 
     public ulong GamePlaytime { get; set; }
     public ulong TotalPlaytime { get; set; }
+
+    /// <summary>
+    /// Seconds spent with the map editor open
+    /// </summary>
+    public ulong EditorPlaytime { get; set; }
     public ulong GamesOpened { get; set; }
     public ulong TotalDistance { get; set; }
     public ulong NotesHit { get; set; }

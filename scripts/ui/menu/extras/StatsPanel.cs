@@ -8,6 +8,7 @@ public partial class StatsPanel : ExtrasPanel
     private bool initialized = false;
     private Label gamePlaytime { get; set; }
     private Label totalPlaytime { get; set; }
+    private Label editorPlaytime { get; set; }
     private Label gamesOpened { get; set; }
     private Label totalDistance { get; set; }
     private Label notesHit { get; set; }
@@ -28,6 +29,16 @@ public partial class StatsPanel : ExtrasPanel
         Node vbox = GetNode<VBoxContainer>("ScrollContainer/VBoxContainer");
         gamePlaytime = vbox.GetNode<Label>("GamePlaytime/Value");
         totalPlaytime = vbox.GetNode<Label>("TotalPlaytime/Value");
+
+        // Time in the editor, a copy of the total playtime row placed after it
+        var totalRow = vbox.GetNode<Control>("TotalPlaytime");
+        var editorRow = (Control)totalRow.Duplicate();
+        editorRow.Name = "EditorPlaytime";
+        editorRow.TooltipText = "Time spent in the map editor";
+        editorRow.GetNode<Label>("Key").Text = "Time in Editor";
+        vbox.AddChild(editorRow);
+        vbox.MoveChild(editorRow, totalRow.GetIndex() + 1);
+        editorPlaytime = editorRow.GetNode<Label>("Value");
         gamesOpened = vbox.GetNode<Label>("GamesOpened/Value");
         totalDistance = vbox.GetNode<Label>("TotalDistance/Value");
         notesHit = vbox.GetNode<Label>("NotesHit/Value");
@@ -67,6 +78,7 @@ public partial class StatsPanel : ExtrasPanel
     {
         gamePlaytime.Text = $"{stats.GamePlaytime / 3600}h";
         totalPlaytime.Text = $"{stats.TotalPlaytime / 3600}h";
+        editorPlaytime.Text = stats.EditorPlaytime < 3600 ? $"{stats.EditorPlaytime / 60}m" : $"{stats.EditorPlaytime / 3600}h";
         gamesOpened.Text = $"{stats.GamesOpened}";
         totalDistance.Text = $"{stats.TotalDistance / 1000}m";
         notesHit.Text = $"{stats.NotesHit}";

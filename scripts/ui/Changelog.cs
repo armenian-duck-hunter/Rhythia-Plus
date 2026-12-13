@@ -15,6 +15,22 @@ public static class Changelog
     public static readonly Release[] RELEASES =
     [
         new(
+            "0.4.7",
+            "Pausing disqualifies again, and editor dragging fixes",
+            [
+                new("Gameplay", ["Pausing during a solo play disqualifies it again"]),
+                new(
+                    "Map Editor",
+                    [
+                        "Notes off the side of the board can be grabbed and dragged back",
+                        "Dragging a group of notes stops at the edge together, so none get pushed off the board",
+                    ]
+                ),
+                new("Discord", ["Your Discord status shows Rhythia+ and its version"]),
+                new("Stats", ["New Time in Editor stat for all the time spent in the map editor"]),
+            ]
+        ),
+        new(
             "0.4.6",
             "Fairer pp for speed changes and jump bursts",
             [

@@ -24,7 +24,10 @@ public partial class PPProfilePanel : Control
         Theme = S.THEME;
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-        var dim = new ColorRect { Color = new Color(0.03f, 0.03f, 0.03f, 0.92f), MouseFilter = MouseFilterEnum.Stop };
+        // The score rows blur the menu behind this panel, copied before the dim is drawn over it
+        AddChild(new BackBufferCopy { CopyMode = BackBufferCopy.CopyModeEnum.Viewport });
+
+        var dim = new ColorRect { Color = new Color(0, 0, 0, 0.7f), MouseFilter = MouseFilterEnum.Stop };
         dim.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(dim);
 
@@ -138,6 +141,8 @@ public partial class PPProfilePanel : Control
 
         for (int i = 0; i < plays.Count; i++)
             rows.AddChild(buildRow(plays[i], i));
+
+        S.BlurBehindButtons(rows);
     }
 
     private Control buildRow(PPDatabase.Play play, int index)

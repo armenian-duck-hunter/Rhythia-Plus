@@ -113,9 +113,21 @@ public partial class Game : BaseScene
 
         PlayerInputController.OnLeftMouseButton += isPressed => { };
 
-        // Pausing doesn't disqualify a play
         PlayerInputController.OnTogglePaused += () =>
         {
+            // Pausing once the notes have started (and before the last one) disqualifies the play. Multiplayer keeps
+            // the map running behind the menu, so opening it there isn't a pause
+            if (
+                !Attempt.IsReplay
+                && !Attempt.Multiplayer
+                && !Menu.Shown
+                && Runner.ObjectIndicesStart[typeof(Note)] > 0
+                && Attempt.Progress < Attempt.Map.Notes[^1].Millisecond
+            )
+            {
+                Attempt.Qualifies = false;
+            }
+
             if (SettingsManager.Shown)
             {
                 SettingsMenu.Instance.HideMenu();
