@@ -2036,7 +2036,7 @@ grow_vertical = 2
 mouse_filter = 1
 flat = true
 script = ExtResource("44_ybca7")
-Link = "https://github.com/Rhythia"
+Link = "https://github.com/armenian-duck-hunter/Rhythia-Plus"
 
 [node name="Discord" type="TextureButton" parent="TopBar/LinkButtons" unique_id=36147158]
 layout_mode = 2
