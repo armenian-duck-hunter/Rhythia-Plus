@@ -199,7 +199,7 @@ public partial class MapInfoContainer : Panel, ISkinnable
         if (rawMap != Map.Name)
         {
             rawMap = Map.Name;
-            rawValue = PerformanceCalculator.Analyze(Map.Notes).Raw;
+            rawValue = PerformanceCalculator.PPDifficulty(Map.Notes);
         }
 
         return PerformanceCalculator.SpeedMultiplier(Map.Notes, rawValue, speed);

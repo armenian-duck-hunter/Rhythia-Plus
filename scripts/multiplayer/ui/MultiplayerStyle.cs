@@ -149,34 +149,48 @@ public static class MultiplayerStyle
             if (child is Panel or PanelContainer && child is Control panel && hasBackdrop(panel, "panel"))
                 continue;
 
-            if (child is Button button && !button.Flat && button.GetNodeOrNull("BehindBlur") == null && hasBackdrop(button, "normal", true))
+            if (child is Button button && !button.Flat && hasBackdrop(button, "normal", true))
             {
-                var shape = (StyleBoxFlat)button.GetThemeStylebox("normal");
-                var box = new StyleBoxFlat { BgColor = Colors.White, AntiAliasing = shape.AntiAliasing };
-                box.CornerRadiusTopLeft = shape.CornerRadiusTopLeft;
-                box.CornerRadiusTopRight = shape.CornerRadiusTopRight;
-                box.CornerRadiusBottomRight = shape.CornerRadiusBottomRight;
-                box.CornerRadiusBottomLeft = shape.CornerRadiusBottomLeft;
-
-                var blur = new Panel
-                {
-                    Name = "BehindBlur",
-                    ShowBehindParent = true,
-                    MouseFilter = Control.MouseFilterEnum.Ignore,
-                    Material = Blur(),
-                };
-                blur.AddThemeStyleboxOverride("panel", box);
-                blur.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-                blur.OffsetLeft = -shape.ExpandMarginLeft;
-                blur.OffsetTop = -shape.ExpandMarginTop;
-                blur.OffsetRight = shape.ExpandMarginRight;
-                blur.OffsetBottom = shape.ExpandMarginBottom;
-                button.AddChild(blur, false, Node.InternalMode.Front);
+                BlurBehind(button);
                 continue;
             }
 
             BlurBehindButtons(child);
         }
+    }
+
+    // One blur material shared by every blurred button, so they draw together
+    private static ShaderMaterial shared_blur;
+
+    /// <summary>
+    /// Put a blur behind one see-through button, shaped like its box (once)
+    /// </summary>
+    public static void BlurBehind(Button button)
+    {
+        if (button.GetNodeOrNull("BehindBlur") != null || button.GetThemeStylebox("normal") is not StyleBoxFlat)
+            return;
+
+        var shape = (StyleBoxFlat)button.GetThemeStylebox("normal");
+        var box = new StyleBoxFlat { BgColor = Colors.White, AntiAliasing = shape.AntiAliasing };
+        box.CornerRadiusTopLeft = shape.CornerRadiusTopLeft;
+        box.CornerRadiusTopRight = shape.CornerRadiusTopRight;
+        box.CornerRadiusBottomRight = shape.CornerRadiusBottomRight;
+        box.CornerRadiusBottomLeft = shape.CornerRadiusBottomLeft;
+
+        var blur = new Panel
+        {
+            Name = "BehindBlur",
+            ShowBehindParent = true,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Material = shared_blur ??= Blur(),
+        };
+        blur.AddThemeStyleboxOverride("panel", box);
+        blur.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        blur.OffsetLeft = -shape.ExpandMarginLeft;
+        blur.OffsetTop = -shape.ExpandMarginTop;
+        blur.OffsetRight = shape.ExpandMarginRight;
+        blur.OffsetBottom = shape.ExpandMarginBottom;
+        button.AddChild(blur, false, Node.InternalMode.Front);
     }
 
     /// <summary>

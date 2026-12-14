@@ -20,10 +20,17 @@ public static class PerformanceCalculator
     // Slider steps (short moves that aren't stacks or jumps) are worth this much more than their cursor speed alone
     private const double slider_bonus = 1.15;
 
-    // Jump distance adds at most jump_distance_mult, ramping in over jump_distance_span cells past a full jump
+    // Jump distance adds at most jump_distance_mult, ramping in over jump_distance_span cells past a full jump.
+    // Distance past jump_distance_cap (a little more than the board's own width) adds nothing more, so very wide
+    // off-grid jumps rate like full-board ones and speed carries more of the weight
     private const double jump_distance_mult = 1.5;
     private const double jump_distance_span = 2;
-    private const double angle_bonus = 1;
+    private const double jump_distance_cap = 2.5;
+
+    // Sharp direction changes: a full reversal is worth 1 + angle_bonus times a straight jump. Jumps as a whole are
+    // scaled by jump_scale so the typical map keeps its rating
+    private const double angle_bonus = 1.5;
+    private const double jump_scale = 0.98;
 
     // Sustained density: streams of 22+ notes per second count double, maps under 18 per second lose up to 30%
     private const double rate_window_ms = 1000;
@@ -36,8 +43,20 @@ public static class PerformanceCalculator
     // Notes this close to the previous one are a stack (the same spot). A stack's later notes can be hit early, within
     // the hit window, so a jump out of a stack gets the extra time, and stacked notes count for less toward density
     private const double stack_distance = 0.25;
+
+    // Fast slider lines (chains of short, about one-cell moves) get extra credit for raw speed: none up to
+    // slide_from cells per second, rising to 1 + slide_bonus at slide_to. Only very fast ones reach the weight of
+    // full-board jumps
+    private const double slide_max = 1.6;
+    private const double slide_from = 10;
+    private const double slide_to = 45;
+    private const double slide_bonus = 0.5;
+
     private const double stack_rate_weight = 0.35;
-    private const double section_weight = 0.95;
+
+    // How fast each harder section's weight falls off: closer to 1, so difficulty kept up over a whole map counts
+    // for more than a short peak
+    private const double section_weight = 0.98;
 
     // Raw difficulty to stars: Easy's median lands near 1.7, Insane's at 4.85, Illogical's near 9.8, the hardest
     // maps around 12-15, and anything past 11 is eased so extreme maps don't run away
@@ -51,7 +70,7 @@ public static class PerformanceCalculator
     /// <summary>
     /// Bumped when the shared difficulty math changes: both star ratings and pp get recalculated
     /// </summary>
-    public const int DIFFICULTY_VERSION = 6;
+    public const int DIFFICULTY_VERSION = 7;
 
     /// <summary>
     /// Bumped when only the star scale changes: star ratings get recalculated, pp doesn't
@@ -61,7 +80,7 @@ public static class PerformanceCalculator
     /// <summary>
     /// Bumped when only the pp formula changes: plays get recalculated, star ratings don't
     /// </summary>
-    public const int PP_VERSION = 10;
+    public const int PP_VERSION = 12;
 
     // Measured across the map library by rating maps' notes at other speeds: raw difficulty grows about as speed^1.45
     private const double speed_raw_exponent = 1.45;
@@ -73,10 +92,14 @@ public static class PerformanceCalculator
     private const double pp_low_exponent = 0.4723;
     private const double pp_high_exponent = 0.8487;
 
-    // Past the curve's steep region it flattens, so the very hardest maps keep scaling smoothly without running away
+    // Past about 7 stars the curve eases off slightly, so the hardest maps keep pulling ahead (a 12 star map is worth
+    // about 4 times a 7 star one) without running away
     private const double pp_flatten_raw = 408.0;
     private const double pp_flatten_value = 6.9944;
-    private const double pp_flatten_exponent = 0.2679;
+    private const double pp_flatten_exponent = 0.72;
+
+    // Jump maps keep the flatter top end: they don't pull ahead in pp the way fast sliders and streams do
+    private const double jump_flatten_exponent = 0.2679;
 
     // Slider steps are hard to hit every one of, so missing one only counts as part of a miss
     private const double slider_step_distance = 0.5;
@@ -123,15 +146,23 @@ public static class PerformanceCalculator
         Analyze(notes, counted, order).Raw;
 
     /// <summary>
+    /// Raw difficulty for pp: the same as <see cref="Difficulty"/>, but a jump map's top end follows the flatter jump curve
+    /// (see jump_flatten_exponent)
+    /// </summary>
+    public static double PPDifficulty(IReadOnlyList<Note> notes) => Analyze(notes, forPP: true).Raw;
+
+    /// <summary>
     /// Raw difficulty (the hardest stretches, see <see cref="Difficulty"/>) and the map's total difficulty "mass": every
     /// stretch counted equally. pp uses the share of mass cleared so it builds across the whole map instead of coming
-    /// almost entirely from its hardest few seconds
+    /// almost entirely from its hardest few seconds. With <paramref name="forPP"/>, the raw is eased for jump maps past
+    /// about 7 stars: they keep their star rating but reward less pp than sliders and streams of the same rating
     /// </summary>
     public static (double Raw, double Mass) Analyze(
         IReadOnlyList<Note> notes,
         IReadOnlyList<bool> counted = null,
         int[] order = null,
-        List<double> sectionPeaks = null
+        List<double> sectionPeaks = null,
+        bool forPP = false
     )
     {
         if (notes.Count < 2)
@@ -152,6 +183,10 @@ public static class PerformanceCalculator
         double[] rateWeights = new double[sorted.Length];
         rateWeights[0] = 1;
         double rateSum = 1;
+
+        // How much of the map's difficulty comes from big jumps, for pp
+        double totalValue = 0;
+        double jumpValue = 0;
 
         // When the cursor arrived at the spot of the current stack
         double stackStart = sorted[0].Millisecond;
@@ -184,9 +219,13 @@ public static class PerformanceCalculator
                 value *= slider_bonus;
 
             // A real jump also counts its distance (capped, so wide but slow jumps don't outrun fast maps), and sharp
-            // direction changes on top (a full reversal doubles it)
+            // direction changes on top (a full reversal counts 2.5 times)
             if (distance >= jump_distance)
             {
+                value = jump_scale * Math.Min(distance, jump_distance_cap) / moveTime * 1000;
+
+                if (distance < slide_max)
+                    value *= 1 + slide_bonus * Math.Clamp((distance / moveTime * 1000 - slide_from) / (slide_to - slide_from), 0, 1);
                 double angle = 1;
 
                 if (previousMove is Vector2 last && last.Length() >= jump_distance)
@@ -195,7 +234,8 @@ public static class PerformanceCalculator
                     angle = 1 + angle_bonus * (1 - cos) / 2;
                 }
 
-                double distanceBonus = 1 + (jump_distance_mult - 1) * Math.Sqrt(Math.Clamp((distance - 1) / jump_distance_span, 0, 1));
+                double distanceBonus =
+                    1 + (jump_distance_mult - 1) * Math.Sqrt(Math.Clamp((Math.Min(distance, jump_distance_cap) - 1) / jump_distance_span, 0, 1));
                 value *= distanceBonus * angle;
             }
 
@@ -218,6 +258,11 @@ public static class PerformanceCalculator
             // Build up over time rather than per note, so dense slider steps don't pile up like jumps
             strain = strain * Math.Pow(strain_decay_per_second, dt / 1000) + value * Math.Min(1, dt / buildup_ms);
 
+            totalValue += value;
+
+            if (distance >= slide_max)
+                jumpValue += value;
+
             while (note.Millisecond > sectionEnd)
             {
                 peaks.Add(peak);
@@ -236,6 +281,15 @@ public static class PerformanceCalculator
 
         // The hardest stretches matter most, with sustained difficulty still counting
         double raw = peaks.OrderByDescending(value => value).Select((value, k) => value * Math.Pow(section_weight, k)).Sum() * (1 - section_weight);
+
+        // Past the top end of the pp curve, jump maps follow the flatter jump curve and slider and stream maps the
+        // steeper one, blended by how much of the map's difficulty comes from big jumps. Below it both are the same
+        if (forPP && raw > pp_flatten_raw && totalValue > 0)
+        {
+            double share = jumpValue / totalValue;
+            double exponent = (1 - share) * pp_flatten_exponent + share * jump_flatten_exponent;
+            raw = pp_flatten_raw * Math.Pow(raw / pp_flatten_raw, exponent / pp_flatten_exponent);
+        }
 
         return (raw, peaks.Sum());
     }
@@ -328,7 +382,7 @@ public static class PerformanceCalculator
     {
         double normal = MaxPP(raw, notes.Count);
 
-        return normal > 0 ? MaxPP(Difficulty(AtSpeed(notes, speed)), notes.Count) / normal : speed;
+        return normal > 0 ? MaxPP(PPDifficulty(AtSpeed(notes, speed)), notes.Count) / normal : speed;
     }
 
     /// <summary>
@@ -446,7 +500,7 @@ public static class PerformanceCalculator
         if (fullMass <= 0 || notes.Count == 0)
             return 0;
 
-        var (raw, mass) = Analyze(notes, hit, order);
+        var (raw, mass) = Analyze(notes, hit, order, forPP: true);
 
         double fullPP = MaxPP(fullRaw, notes.Count);
 

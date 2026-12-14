@@ -401,7 +401,7 @@ public static class PPDatabase
         // Stars for display come from the whole map, pp only from the notes that were hit
         double stars = PerformanceCalculator.StarRating(notes);
         var notesAtSpeed = PerformanceCalculator.AtSpeed(notes, replay.Speed);
-        var (fullRaw, fullMass) = PerformanceCalculator.Analyze(notesAtSpeed);
+        var (fullRaw, fullMass) = PerformanceCalculator.Analyze(notesAtSpeed, forPP: true);
 
         return new Play
         {

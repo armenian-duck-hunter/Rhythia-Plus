@@ -60,7 +60,7 @@ public partial class Lobby : Node
 
     public const int DEFAULT_PORT = 7777;
     public const int MAX_PLAYERS = 16;
-    private const int protocol_version = 7;
+    private const int protocol_version = 8;
     private const int chunk_size = 64 * 1024;
     private const int chunks_per_frame = 8;
     private const long max_map_bytes = 512L * 1024 * 1024;

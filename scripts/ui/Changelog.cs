@@ -15,6 +15,37 @@ public static class Changelog
     public static readonly Release[] RELEASES =
     [
         new(
+            "0.4.8",
+            "A big star rating and pp rebalance",
+            [
+                new(
+                    "Star ratings",
+                    [
+                        "Speed counts for more than jump distance: very wide off-grid jumps no longer outrate fast full-board ones",
+                        "Back-and-forth jumps and maps that stay hard the whole way through rate higher",
+                        "Very fast slider lines get extra credit, so the hardest ones can sit above jump maps",
+                    ]
+                ),
+                new(
+                    "pp",
+                    [
+                        "Maps above 7 stars are worth more, so the hardest maps pull further ahead",
+                        "Jump maps keep their star rating but don't get the extra top-end pp that fast sliders and streams do",
+                        "Star ratings and your plays are recalculated",
+                    ]
+                ),
+                new(
+                    "Fixes",
+                    [
+                        "The pp tab opens without a lag spike",
+                        "Clicking a score in the pp tab opens its results",
+                        "Leaving the results screen sets the song back to your chosen speed",
+                    ]
+                ),
+                new("Multiplayer", ["Everyone in a room needs 0.4.8, so pp and star ratings match"]),
+            ]
+        ),
+        new(
             "0.4.7",
             "Pausing disqualifies again, and editor dragging fixes",
             [

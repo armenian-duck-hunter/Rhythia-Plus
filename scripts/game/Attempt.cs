@@ -191,8 +191,8 @@ public partial class Attempt : RefCounted
         HitNotes = new bool[map.Notes.Length];
         notesAtSpeed = PerformanceCalculator.AtSpeed(map.Notes, speed);
         noteOrder = PerformanceCalculator.TimeOrder(notesAtSpeed);
-        (fullRaw, fullMass) = PerformanceCalculator.Analyze(notesAtSpeed, null, noteOrder);
-        StarsAtSpeed = PerformanceCalculator.Stars(fullRaw);
+        (fullRaw, fullMass) = PerformanceCalculator.Analyze(notesAtSpeed, null, noteOrder, forPP: true);
+        StarsAtSpeed = PerformanceCalculator.Stars(PerformanceCalculator.Difficulty(notesAtSpeed, null, noteOrder));
         MissWeights = PerformanceCalculator.MissWeights(map.Notes);
         Objects[typeof(Note)] = [.. map.Notes];
         HitsInfo = IsReplay ? Replays[0].Notes : new float[Map.Notes.Length];

@@ -52,8 +52,19 @@ public partial class PPProfilePanel : Control
         stack.AddChild(listView);
         stack.AddChild(detailView);
 
+        // Build the list in the background soon after the menu loads, a few rows a frame, so even the first open is
+        // instant
+        GetTree().CreateTimer(2).Timeout += () =>
+        {
+            if (IsInstanceValid(this) && listDirty)
+                refreshList();
+        };
+
+        // The list is only rebuilt when the plays change, not every time it opens
         PPDatabase.Changed += () =>
         {
+            listDirty = true;
+
             if (Visible && listView.Visible)
                 refreshList();
         };
@@ -123,29 +134,52 @@ public partial class PPProfilePanel : Control
         return column;
     }
 
+    private bool listDirty = true;
+    private int listBuild;
+
+    // Rows added per frame while building the list, so opening it doesn't stall the game
+    private const int rows_per_frame = 12;
+
     private void showList()
     {
         detailView.Visible = false;
         listView.Visible = true;
-        refreshList();
+
+        if (listDirty)
+            refreshList();
     }
 
-    private void refreshList()
+    private async void refreshList()
     {
-        var plays = PPDatabase.BestPlays();
+        listDirty = false;
+        int build = ++listBuild;
 
-        totalLabel.Text = $"{PPDatabase.TotalPP():N0}pp";
+        var plays = PPDatabase.BestPlays();
+        double total = plays.Select((play, index) => play.PP * PerformanceCalculator.Weight(index)).Sum();
+
+        totalLabel.Text = $"{total:N0}pp";
         countLabel.Text = plays.Count == 0 ? "No ranked plays" : $"{plays.Count} map{(plays.Count == 1 ? "" : "s")}";
 
         S.Clear(rows);
 
         for (int i = 0; i < plays.Count; i++)
-            rows.AddChild(buildRow(plays[i], i));
+        {
+            var row = buildRow(plays[i], i);
+            rows.AddChild(row);
+            S.BlurBehind(row);
 
-        S.BlurBehindButtons(rows);
+            if ((i + 1) % rows_per_frame == 0)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+
+                // A newer rebuild started (the plays changed again), or the panel went away
+                if (build != listBuild || !IsInstanceValid(this))
+                    return;
+            }
+        }
     }
 
-    private Control buildRow(PPDatabase.Play play, int index)
+    private Button buildRow(PPDatabase.Play play, int index)
     {
         double weight = PerformanceCalculator.Weight(index);
 
@@ -156,7 +190,12 @@ public partial class PPProfilePanel : Control
             FocusMode = FocusModeEnum.None,
         };
         S.RowButton(button);
-        button.Pressed += () => showDetails(play, index);
+        // Opens the play's results, or its details here when its replay is gone
+        button.Pressed += () =>
+        {
+            if (!Results.ShowSavedScore(play.AttemptId, play.Score, play.Accuracy))
+                showDetails(play, index);
+        };
 
         var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         row.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

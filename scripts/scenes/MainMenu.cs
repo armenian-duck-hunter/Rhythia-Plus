@@ -242,6 +242,9 @@ public partial class MainMenu : BaseScene
         MapInfo.InfoContainer?.Refresh();
         SceneManager.Space?.UpdateState(false);
 
+        // Gameplay and the results screen play the song at the play's speed, back here it follows the chosen speed
+        SoundManager.Song.PitchScale = (float)Lobby.Speed;
+
         var map = MapManager.Selected.Value;
 
         if (map != null)
