@@ -15,6 +15,9 @@ public partial class SteamFriendsPanel : Control
     private LineEdit search;
     private double refreshTimer = 0;
 
+    // Rows currently shown, so a picture that finishes downloading can drop into place
+    private readonly Dictionary<long, (TextureRect Avatar, ColorRect Placeholder)> avatars = [];
+
     // Who we've invited this session, so the row says so instead of inviting again by accident
     private static readonly HashSet<long> invited = [];
     private static long invitedForLobby = 0;
@@ -126,9 +129,23 @@ public partial class SteamFriendsPanel : Control
         }
     }
 
+    public override void _EnterTree() => SteamNet.AvatarLoaded += onAvatarLoaded;
+
+    public override void _ExitTree() => SteamNet.AvatarLoaded -= onAvatarLoaded;
+
+    private void onAvatarLoaded(long steamId)
+    {
+        if (!avatars.TryGetValue(steamId, out var row) || !IsInstanceValid(row.Avatar))
+            return;
+
+        row.Avatar.Texture = SteamNet.Avatar(steamId);
+        row.Placeholder.Visible = row.Avatar.Texture == null;
+    }
+
     private void refresh()
     {
         S.Clear(rows);
+        avatars.Clear();
 
         string filter = search.Text.Trim();
         int shown = 0;
@@ -153,18 +170,31 @@ public partial class SteamFriendsPanel : Control
         row.AddThemeConstantOverride("separation", 12);
         card.AddChild(row);
 
-        var dot = new ColorRect
+        var statusColor = friend.Status switch
         {
-            CustomMinimumSize = new Vector2(8, 8),
-            SizeFlagsVertical = SizeFlags.ShrinkCenter,
-            Color = friend.Status switch
-            {
-                SteamNet.FriendStatus.InYourRoom => S.GREEN,
-                SteamNet.FriendStatus.InGame => S.BLUE,
-                _ => S.FAINT,
-            },
+            SteamNet.FriendStatus.InYourRoom => S.GREEN,
+            SteamNet.FriendStatus.InGame => S.BLUE,
+            _ => S.DIM,
         };
-        row.AddChild(dot);
+
+        // Profile picture with a status-colored strip under it, a placeholder until Steam has the picture
+        var avatarBox = new VBoxContainer { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        avatarBox.AddThemeConstantOverride("separation", 0);
+        var avatar = new TextureRect
+        {
+            Texture = SteamNet.Avatar(friend.Id),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+            CustomMinimumSize = new Vector2(40, 40),
+        };
+        var placeholder = new ColorRect { Color = new Color(1, 1, 1, 0.08f), MouseFilter = MouseFilterEnum.Ignore };
+        placeholder.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        placeholder.Visible = avatar.Texture == null;
+        avatar.AddChild(placeholder);
+        avatarBox.AddChild(avatar);
+        avatarBox.AddChild(new ColorRect { Color = statusColor, CustomMinimumSize = new Vector2(40, 3) });
+        row.AddChild(avatarBox);
+        avatars[friend.Id] = (avatar, placeholder);
 
         var text = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         text.AddThemeConstantOverride("separation", 0);
@@ -172,7 +202,7 @@ public partial class SteamFriendsPanel : Control
         name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         name.ClipText = true;
         text.AddChild(name);
-        text.AddChild(S.Label(friend.Detail, 13, S.MEDIUM, S.DIM));
+        text.AddChild(S.Label(friend.Detail, 13, S.MEDIUM, statusColor));
         row.AddChild(text);
 
         bool inRoom = friend.Status == SteamNet.FriendStatus.InYourRoom;

@@ -31,6 +31,13 @@ public partial class SteamNet : Node
     /// </summary>
     public static event Action<long, string> JoinRequested;
 
+    /// <summary>
+    /// A profile picture Steam was still downloading is ready, by Steam ID
+    /// </summary>
+    public static event Action<long> AvatarLoaded;
+
+    private static readonly Dictionary<long, Texture2D> avatars = [];
+
     // GodotSteam constants, checked against the 4.24 GDExtension
     private const int lobby_type_friends_only = 1;
     private const int result_ok = 1;
@@ -95,6 +102,7 @@ public partial class SteamNet : Node
         steam.Connect("lobby_created", Callable.From<long, long>(onLobbyCreated));
         steam.Connect("lobby_joined", Callable.From<long, long, bool, long>(onLobbyJoined));
         steam.Connect("join_requested", Callable.From<long, long>(onJoinRequested));
+        steam.Connect("avatar_image_loaded", Callable.From<long, long, long, long>(onAvatarImageLoaded));
 
         Available = true;
         Logger.Log($"Steam: ready as {PersonaName}");
@@ -337,6 +345,82 @@ public partial class SteamNet : Node
         string name = friendId != 0 ? steam.Call("getFriendPersonaName", friendId).AsString() : "";
         Logger.Log($"Steam: join requested for lobby {lobbyId}");
         JoinRequested?.Invoke(lobbyId, name);
+    }
+
+    #endregion
+
+    #region Avatars
+
+    /// <summary>
+    /// Someone's Steam profile picture (64px), or null if they have none or it's still loading.
+    /// AvatarLoaded fires when a loading one arrives
+    /// </summary>
+    public static Texture2D Avatar(long steamId)
+    {
+        if (!Available || steamId == 0)
+            return null;
+
+        if (avatars.TryGetValue(steamId, out var cached))
+            return cached;
+
+        // -1 means Steam is fetching it and will tell us through avatar_image_loaded
+        int handle = steam.Call("getMediumFriendAvatar", steamId).AsInt32();
+
+        if (handle <= 0)
+            return null;
+
+        var texture = avatarTexture(handle);
+
+        if (texture != null)
+            avatars[steamId] = texture;
+
+        return texture;
+    }
+
+    private static Texture2D avatarTexture(int handle)
+    {
+        var size = steam.Call("getImageSize", handle).AsGodotDictionary();
+        var rgba = steam.Call("getImageRGBA", handle).AsGodotDictionary();
+
+        if (!size["success"].AsBool() || !rgba["success"].AsBool())
+            return null;
+
+        int width = size["width"].AsInt32();
+        int height = size["height"].AsInt32();
+        byte[] buffer = rgba["buffer"].AsByteArray();
+
+        if (width <= 0 || height <= 0 || buffer.Length != width * height * 4)
+            return null;
+
+        var image = Image.CreateFromData(width, height, false, Image.Format.Rgba8, buffer);
+        image.GenerateMipmaps();
+
+        return ImageTexture.CreateFromImage(image);
+    }
+
+    private static void onAvatarImageLoaded(long steamId, long handle, long width, long height)
+    {
+        var texture = avatarTexture((int)handle);
+
+        if (texture == null)
+            return;
+
+        avatars[steamId] = texture;
+        AvatarLoaded?.Invoke(steamId);
+    }
+
+    /// <summary>
+    /// The Steam ID behind a multiplayer peer ID, 0 if the room isn't on Steam
+    /// </summary>
+    public static long SteamIdFor(MultiplayerPeer peer, long peerId)
+    {
+        if (!Available || peer == null || peer.GetClass() != "SteamMultiplayerPeer")
+            return 0;
+
+        if (peerId == peer.GetUniqueId())
+            return steam.Call("getSteamID").AsInt64();
+
+        return peer.Call("get_steam_id_for_peer_id", peerId).AsInt64();
     }
 
     #endregion

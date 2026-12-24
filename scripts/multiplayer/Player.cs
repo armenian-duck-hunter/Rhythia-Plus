@@ -19,6 +19,11 @@ public class Player(string name = "Player")
     /// </summary>
     public double TotalPP { get; set; } = 0;
 
+    /// <summary>
+    /// Set by the host from the Steam connection, 0 for direct IP players
+    /// </summary>
+    public long SteamId { get; set; } = 0;
+
     // Live match stats
     public bool Playing { get; set; } = false;
     public bool Finished { get; set; } = false;

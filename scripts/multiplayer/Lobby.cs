@@ -423,6 +423,7 @@ public partial class Lobby : Node
             {
                 Id = 1,
                 HasMap = Map != null,
+                SteamId = SteamNet.SteamIdFor(peer, 1),
                 TotalPP = PPDatabase.TotalPP(),
             },
         ];
@@ -949,7 +950,7 @@ public partial class Lobby : Node
             unique = $"{name} ({i})";
         }
 
-        Players.Add(new(unique) { Id = sender, HasMap = false });
+        Players.Add(new(unique) { Id = sender, HasMap = false, SteamId = SteamNet.SteamIdFor(Multiplayer.MultiplayerPeer, sender) });
 
         _ = ToastNotification.Notify($"{unique} joined");
         Logger.Log($"Multiplayer: {unique} joined (peer {sender}, v{gameVersion})");

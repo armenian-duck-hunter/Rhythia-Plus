@@ -113,6 +113,7 @@ public partial class MultiplayerMenu : Panel
     {
         Lobby.RoomUpdated += queueRefresh;
         Lobby.ChatReceived += appendChat;
+        SteamNet.AvatarLoaded += onAvatarLoaded;
 
         if (chatLog == null)
             return;
@@ -130,6 +131,7 @@ public partial class MultiplayerMenu : Panel
     {
         Lobby.RoomUpdated -= queueRefresh;
         Lobby.ChatReceived -= appendChat;
+        SteamNet.AvatarLoaded -= onAvatarLoaded;
     }
 
     private void updateLayout()
@@ -146,6 +148,12 @@ public partial class MultiplayerMenu : Panel
         // The top bar and jukebox bar aren't scaled, so keep clear of their real height
         margin.AddThemeConstantOverride("margin_top", Mathf.CeilToInt((top_bar_height + 16) / scale));
         margin.AddThemeConstantOverride("margin_bottom", Mathf.CeilToInt((bottom_bar_height + 16) / scale));
+    }
+
+    private void onAvatarLoaded(long steamId)
+    {
+        if (Lobby.Players.Any(p => p.SteamId == steamId))
+            queueRefresh();
     }
 
     // Deferred so we never free a button from inside its own Pressed handler
@@ -1047,6 +1055,23 @@ public partial class MultiplayerMenu : Panel
         card.AddChild(row);
 
         row.AddChild(new ColorRect { Color = color, CustomMinimumSize = new Vector2(4, 0) });
+
+        // Steam players get their profile picture, it fills in on a later refresh if it's still downloading
+        var avatar = SteamNet.Avatar(player.SteamId);
+
+        if (avatar != null)
+        {
+            row.AddChild(
+                new TextureRect
+                {
+                    Texture = avatar,
+                    ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                    StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
+                    CustomMinimumSize = new Vector2(32, 32),
+                    SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                }
+            );
+        }
 
         var name = S.Label(player.Name, 17, S.MEDIUM);
         name.VerticalAlignment = VerticalAlignment.Center;
