@@ -26,6 +26,12 @@ public partial class MultiplayerMenu : Panel
     private LineEdit nameInput;
     private LineEdit addressInput;
     private SpinBox portInput;
+    private LineEdit steamLobbyInput;
+
+    // Room, Steam only
+    private Button copyLobbyButton;
+    private Button inviteButton;
+    private SteamFriendsPanel friendsPanel;
 
     // Connecting
     private Label connectingLabel;
@@ -89,6 +95,9 @@ public partial class MultiplayerMenu : Panel
 
         leavePrompt = buildLeavePrompt();
         content.AddChild(leavePrompt);
+
+        friendsPanel = new SteamFriendsPanel();
+        content.AddChild(friendsPanel);
 
         Lobby.Instance.MapChanged += _ => queueRefresh();
         Lobby.Instance.SpeedChanged += _ => queueRefresh();
@@ -167,7 +176,7 @@ public partial class MultiplayerMenu : Panel
         switch (Lobby.State)
         {
             case Lobby.NetState.Connecting:
-                connectingLabel.Text = $"Connecting to {Lobby.HostAddress}...";
+                connectingLabel.Text = Lobby.HostAddress == "Steam" ? "Creating Steam lobby..." : $"Connecting to {Lobby.HostAddress}...";
                 break;
             case Lobby.NetState.Connected:
                 refreshRoom();
@@ -326,7 +335,78 @@ public partial class MultiplayerMenu : Panel
         host.AddChild(S.Button("Host", hostPressed, new Color(1, 1, 1, 0.12f)));
         options.AddChild(hostCard);
 
+        column.AddChild(buildSteamCard());
+
         return center;
+    }
+
+    private Control buildSteamCard()
+    {
+        var card = S.Card(S.CARD_LIGHT, 20, 18);
+        var steam = new VBoxContainer();
+        steam.AddThemeConstantOverride("separation", 10);
+        card.AddChild(steam);
+
+        var header = new HBoxContainer();
+        header.AddChild(S.Label("Steam", 20, S.BOLD));
+        var status = S.Label(SteamNet.Available ? $"Signed in as {SteamNet.PersonaName}" : "Steam isn't running", 14, S.MEDIUM, S.DIM);
+        status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        status.HorizontalAlignment = HorizontalAlignment.Right;
+        status.VerticalAlignment = VerticalAlignment.Center;
+        status.SizeFlagsVertical = SizeFlags.Fill;
+        header.AddChild(status);
+        steam.AddChild(header);
+
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 10);
+        steam.AddChild(row);
+
+        steamLobbyInput = new LineEdit
+        {
+            PlaceholderText = "Lobby ID",
+            CustomMinimumSize = new Vector2(0, 40),
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            Editable = SteamNet.Available,
+        };
+        steamLobbyInput.TextSubmitted += _ => steamJoinPressed();
+        row.AddChild(S.SharpInput(steamLobbyInput));
+
+        var join = S.Button("Join", steamJoinPressed, S.ACCENT, minWidth: 120);
+        var host = S.Button("Host on Steam", steamHostPressed, new Color(1, 1, 1, 0.12f), minWidth: 180);
+        join.Disabled = host.Disabled = !SteamNet.Available;
+        row.AddChild(join);
+        row.AddChild(host);
+
+        return card;
+    }
+
+    /// <summary>
+    /// The name saved from the multiplayer menu, for joins that start outside it (Steam invites)
+    /// </summary>
+    public static string SavedName()
+    {
+        var config = new ConfigFile();
+        config.Load(configPath);
+
+        return config.GetValue("multiplayer", "name", "").AsString();
+    }
+
+    private void steamHostPressed()
+    {
+        saveConfig();
+        Lobby.HostSteam(nameInput.Text);
+    }
+
+    private void steamJoinPressed()
+    {
+        if (!SteamNet.TryParseLobbyId(steamLobbyInput.Text, out long lobbyId))
+        {
+            _ = ToastNotification.Notify("Paste a Steam lobby ID first", 1);
+            return;
+        }
+
+        saveConfig();
+        Lobby.JoinSteam(nameInput.Text, lobbyId);
     }
 
     private void saveConfig()
@@ -419,6 +499,22 @@ public partial class MultiplayerMenu : Panel
         root.AddChild(footer);
 
         footer.AddChild(S.Button("Leave room", () => Lobby.Disconnect(), new Color(1, 1, 1, 0.1f), minWidth: 140, height: 48));
+
+        copyLobbyButton = S.Button(
+            "Copy lobby ID",
+            () =>
+            {
+                SteamNet.CopyLobbyId();
+                _ = ToastNotification.Notify("Lobby ID copied");
+            },
+            new Color(1, 1, 1, 0.1f),
+            minWidth: 160,
+            height: 48
+        );
+        footer.AddChild(copyLobbyButton);
+
+        inviteButton = S.Button("Invite", () => friendsPanel.Open(), new Color(1, 1, 1, 0.1f), minWidth: 120, height: 48);
+        footer.AddChild(inviteButton);
 
         footerStatus = S.Label("", 15, S.MEDIUM, S.DIM);
         footerStatus.SizeFlagsHorizontal = SizeFlags.ExpandFill;
@@ -607,7 +703,13 @@ public partial class MultiplayerMenu : Panel
         var local = Lobby.LocalPlayer;
 
         roomTitle.Text = host != null ? $"{host.Name}'s room" : "Room";
-        roomSubtitle.Text = Lobby.IsHost ? $"Friends join with your IP address on {Lobby.HostAddress}" : $"Connected to {Lobby.HostAddress}";
+        bool onSteam = SteamNet.LobbyId != 0;
+        copyLobbyButton.Visible = inviteButton.Visible = onSteam;
+
+        if (onSteam)
+            roomSubtitle.Text = Lobby.IsHost ? "Friends join from Steam or with your lobby ID" : "Connected through Steam";
+        else
+            roomSubtitle.Text = Lobby.IsHost ? $"Friends join with your IP address on {Lobby.HostAddress}" : $"Connected to {Lobby.HostAddress}";
         playerCount.Text = $"{Lobby.Players.Count} / {Lobby.MAX_PLAYERS}";
 
         // Players

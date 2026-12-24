@@ -60,7 +60,7 @@ public partial class Lobby : Node
 
     public const int DEFAULT_PORT = 7777;
     public const int MAX_PLAYERS = 16;
-    private const int protocol_version = 8;
+    private const int protocol_version = 9;
     private const int chunk_size = 64 * 1024;
     private const int chunks_per_frame = 8;
     private const long max_map_bytes = 512L * 1024 * 1024;
@@ -180,6 +180,8 @@ public partial class Lobby : Node
         Multiplayer.ConnectedToServer += onConnectedToServer;
         Multiplayer.ConnectionFailed += onConnectionFailed;
         Multiplayer.ServerDisconnected += onServerDisconnected;
+
+        SteamNet.JoinRequested += onSteamJoinRequested;
 
         // MapParser is autoloaded after us
         Callable.From(() => MapParser.Instance.MapsImportFinished += _ => Callable.From(onMapsImported).CallDeferred()).CallDeferred();
@@ -353,9 +355,67 @@ public partial class Lobby : Node
             return error;
         }
 
+        startHosting(peer, name, $"port {port}");
+        _ = ToastNotification.Notify($"Hosting on port {port}");
+
+        return Error.Ok;
+    }
+
+    /// <summary>
+    /// Host through a friends-only Steam lobby. Finishes asynchronously once Steam has made it
+    /// </summary>
+    public static void HostSteam(string name)
+    {
+        Disconnect(false);
+
+        if (string.IsNullOrWhiteSpace(name))
+            name = SteamNet.PersonaName;
+
+        HostAddress = "Steam";
+        State = NetState.Connecting;
+        RoomUpdated?.Invoke();
+
+        SteamNet.Host(
+            MAX_PLAYERS,
+            ProjectSettings.GetSetting("application/config/version").AsString(),
+            protocol_version,
+            peer =>
+            {
+                startHosting(peer, name, "Steam");
+                _ = ToastNotification.Notify("Hosting on Steam");
+            },
+            steamFailed
+        );
+    }
+
+    /// <summary>
+    /// Join a Steam lobby by its ID (from an invite or pasted)
+    /// </summary>
+    public static void JoinSteam(string name, long lobbyId)
+    {
+        Disconnect(false);
+
+        if (string.IsNullOrWhiteSpace(name))
+            name = SteamNet.PersonaName;
+
+        HostAddress = "Steam lobby";
+        State = NetState.Connecting;
+        RoomUpdated?.Invoke();
+
+        SteamNet.Join(lobbyId, protocol_version, peer => startJoining(peer, name, "Steam lobby"), steamFailed);
+    }
+
+    private static void steamFailed(string reason)
+    {
+        _ = ToastNotification.Notify(reason, 2);
+        Callable.From(() => Disconnect(false)).CallDeferred();
+    }
+
+    private static void startHosting(MultiplayerPeer peer, string name, string address)
+    {
         Instance.Multiplayer.MultiplayerPeer = peer;
         localName = sanitizeName(name);
-        HostAddress = $"port {port}";
+        HostAddress = address;
         State = NetState.Connected;
         Players =
         [
@@ -372,11 +432,8 @@ public partial class Lobby : Node
         hostPick = itemFromSelection(1, localName);
         Room = buildRoom();
 
-        Logger.Log($"Multiplayer: hosting on port {port}");
-        _ = ToastNotification.Notify($"Hosting on port {port}");
+        Logger.Log($"Multiplayer: hosting on {address}");
         RoomUpdated?.Invoke();
-
-        return Error.Ok;
     }
 
     public static Error Join(string name, string address)
@@ -406,19 +463,27 @@ public partial class Lobby : Node
             return error;
         }
 
-        Instance.Multiplayer.MultiplayerPeer = peer;
-        localName = sanitizeName(name);
-        HostAddress = $"{ip}:{port}";
-        State = NetState.Connecting;
-
-        Logger.Log($"Multiplayer: connecting to {ip}:{port}");
-        RoomUpdated?.Invoke();
+        startJoining(peer, name, $"{ip}:{port}");
 
         return Error.Ok;
     }
 
+    private static void startJoining(MultiplayerPeer peer, string name, string address)
+    {
+        Instance.Multiplayer.MultiplayerPeer = peer;
+        localName = sanitizeName(name);
+        HostAddress = address;
+        State = NetState.Connecting;
+
+        Logger.Log($"Multiplayer: connecting to {address}");
+        RoomUpdated?.Invoke();
+    }
+
     public static void Disconnect(bool notify = true)
     {
+        // Also drops a Steam lobby that's still being made or joined
+        SteamNet.Leave();
+
         if (State == NetState.Offline)
             return;
 
@@ -459,6 +524,44 @@ public partial class Lobby : Node
     {
         _ = ToastNotification.Notify("Disconnected from host", 1);
         Callable.From(() => Disconnect(false)).CallDeferred();
+    }
+
+    // Give the toast a moment to arrive before dropping them
+    private void kickLater(long peerId)
+    {
+        if (Multiplayer.MultiplayerPeer is ENetMultiplayerPeer enet)
+        {
+            enet.GetPeer((int)peerId)?.PeerDisconnectLater();
+            return;
+        }
+
+        var peer = Multiplayer.MultiplayerPeer;
+        GetTree()
+            .CreateTimer(0.5)
+            .Timeout += () =>
+        {
+            if (Multiplayer.MultiplayerPeer == peer && InRoom)
+                peer.DisconnectPeer((int)peerId);
+        };
+    }
+
+    private static void onSteamJoinRequested(long lobbyId, string friend)
+    {
+        if (InRoom && SteamNet.LobbyId == lobbyId)
+        {
+            OpenLobby();
+            return;
+        }
+
+        // Don't yank anyone out of a song
+        if (SceneManager.Scene is not MainMenu)
+        {
+            _ = ToastNotification.Notify(friend != "" ? $"{friend} invited you, leave the song and accept again to join" : "Leave the song to join the lobby", 1);
+            return;
+        }
+
+        JoinSteam(MultiplayerMenu.SavedName(), lobbyId);
+        OpenLobby();
     }
 
     private void onPeerConnected(long id)
@@ -834,7 +937,7 @@ public partial class Lobby : Node
         if (protocol != protocol_version)
         {
             RpcId(sender, MethodName.showToast, $"Version mismatch (host is on {ProjectSettings.GetSetting("application/config/version")})");
-            (Multiplayer.MultiplayerPeer as ENetMultiplayerPeer)?.GetPeer((int)sender)?.PeerDisconnectLater();
+            kickLater(sender);
             return;
         }
 
