@@ -15,6 +15,23 @@ public static class Changelog
     public static readonly Release[] RELEASES =
     [
         new(
+            "0.5.0",
+            "Play with friends through Steam",
+            [
+                new(
+                    "Steam multiplayer",
+                    [
+                        "Host a friends-only room on Steam, no IP addresses or port forwarding needed",
+                        "Friends join from your Steam profile, a Steam invite, or by pasting your lobby ID",
+                        "Invite opens an in-game list of your online Steam friends with their profile pictures",
+                        "Steam players show their profile picture in the room",
+                        "Direct IP still works the same as before, and the game runs fine without Steam",
+                    ]
+                ),
+                new("Multiplayer", ["Everyone in a room needs 0.5.0"]),
+            ]
+        ),
+        new(
             "0.4.8",
             "A big star rating and pp rebalance",
             [
