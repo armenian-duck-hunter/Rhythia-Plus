@@ -38,6 +38,19 @@ public partial class SteamNet : Node
 
     private static readonly Dictionary<long, Texture2D> avatars = [];
 
+    public record IncomingInvite(long FromId, string FromName, long LobbyId, ulong ReceivedAt);
+
+    /// <summary>
+    /// Invites received this session, the newest one from each friend, newest first
+    /// </summary>
+    public static List<IncomingInvite> Invites => [.. invites.Values.OrderByDescending(i => i.ReceivedAt)];
+
+    public static event Action InvitesChanged;
+
+    private static readonly Dictionary<long, IncomingInvite> invites = [];
+    private const double invite_check_interval = 15;
+    private static double inviteCheckTimer = 0;
+
     // GodotSteam constants, checked against the 4.24 GDExtension
     private const int lobby_type_friends_only = 1;
     private const int result_ok = 1;
@@ -103,6 +116,8 @@ public partial class SteamNet : Node
         steam.Connect("lobby_joined", Callable.From<long, long, bool, long>(onLobbyJoined));
         steam.Connect("join_requested", Callable.From<long, long>(onJoinRequested));
         steam.Connect("avatar_image_loaded", Callable.From<long, long, long, long>(onAvatarImageLoaded));
+        steam.Connect("lobby_invite", Callable.From<long, long, long>(onLobbyInvite));
+        steam.Connect("lobby_data_update", Callable.From<long, long, long>(onLobbyDataUpdate));
 
         Available = true;
         Logger.Log($"Steam: ready as {PersonaName}");
@@ -116,6 +131,15 @@ public partial class SteamNet : Node
             return;
 
         steam.Call("run_callbacks");
+
+        // Invites go stale when their room closes, ask Steam about them now and then
+        inviteCheckTimer += delta;
+
+        if (inviteCheckTimer >= invite_check_interval)
+        {
+            inviteCheckTimer = 0;
+            CheckInvites();
+        }
 
         // Launched from an invite: wait for the main menu before joining
         if (launchLobby != 0 && SceneManager.Scene is MainMenu)
@@ -336,6 +360,7 @@ public partial class SteamNet : Node
             return;
         }
 
+        dropInvites(lobbyId);
         Logger.Log($"Steam: joined lobby {lobbyId}, connecting to {owner}");
         finish(peer);
     }
@@ -421,6 +446,78 @@ public partial class SteamNet : Node
             return steam.Call("getSteamID").AsInt64();
 
         return peer.Call("get_steam_id_for_peer_id", peerId).AsInt64();
+    }
+
+    #endregion
+
+    #region Invites
+
+    private static void onLobbyInvite(long inviter, long lobbyId, long game)
+    {
+        if (game != APP_ID || lobbyId == 0 || lobbyId == LobbyId)
+            return;
+
+        string name = steam.Call("getFriendPersonaName", inviter).AsString();
+        invites[inviter] = new(inviter, name, lobbyId, Time.GetTicksMsec());
+
+        // Make sure it's a live Rhythia+ room, the answer comes back through lobby_data_update
+        steam.Call("requestLobbyData", lobbyId);
+
+        Logger.Log($"Steam: invite from {name} to lobby {lobbyId}");
+        _ = ToastNotification.Notify($"{name} invited you to their room");
+        InvitesChanged?.Invoke();
+    }
+
+    private static void onLobbyDataUpdate(long success, long lobbyId, long memberId)
+    {
+        // Only the lobby's own data, not a member's
+        if (lobbyId != memberId || !invites.Values.Any(i => i.LobbyId == lobbyId))
+            return;
+
+        bool alive = success != 0 && steam.Call("getLobbyData", lobbyId, "game").AsString() == GAME_TAG;
+
+        if (!alive)
+            dropInvites(lobbyId);
+    }
+
+    /// <summary>
+    /// Ask Steam whether each invite's room still exists, dead ones are dropped when it answers
+    /// </summary>
+    public static void CheckInvites()
+    {
+        if (!Available)
+            return;
+
+        foreach (long lobbyId in invites.Values.Select(i => i.LobbyId).Distinct().ToList())
+        {
+            if (!steam.Call("requestLobbyData", lobbyId).AsBool())
+                dropInvites(lobbyId);
+        }
+    }
+
+    public static void DismissInvite(long fromId)
+    {
+        if (invites.Remove(fromId))
+            InvitesChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// The version the room's host is on, empty if Steam hasn't told us yet
+    /// </summary>
+    public static string InviteVersion(IncomingInvite invite) => Available ? steam.Call("getLobbyData", invite.LobbyId, "version").AsString() : "";
+
+    private static void dropInvites(long lobbyId)
+    {
+        int removed = 0;
+
+        foreach (var invite in invites.Values.Where(i => i.LobbyId == lobbyId).ToList())
+        {
+            invites.Remove(invite.FromId);
+            removed++;
+        }
+
+        if (removed > 0)
+            InvitesChanged?.Invoke();
     }
 
     #endregion

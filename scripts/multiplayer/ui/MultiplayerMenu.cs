@@ -32,6 +32,8 @@ public partial class MultiplayerMenu : Panel
     private Button copyLobbyButton;
     private Button inviteButton;
     private SteamFriendsPanel friendsPanel;
+    private SteamInvitesPanel invitesPanel;
+    private Button invitesButton;
 
     // Connecting
     private Label connectingLabel;
@@ -99,6 +101,15 @@ public partial class MultiplayerMenu : Panel
         friendsPanel = new SteamFriendsPanel();
         content.AddChild(friendsPanel);
 
+        invitesPanel = new SteamInvitesPanel();
+        invitesPanel.Accepted += lobbyId =>
+        {
+            invitesPanel.Close();
+            saveConfig();
+            Lobby.JoinSteam(nameInput.Text, lobbyId);
+        };
+        content.AddChild(invitesPanel);
+
         Lobby.Instance.MapChanged += _ => queueRefresh();
         Lobby.Instance.SpeedChanged += _ => queueRefresh();
         Lobby.Instance.StartFromChanged += _ => queueRefresh();
@@ -114,6 +125,8 @@ public partial class MultiplayerMenu : Panel
         Lobby.RoomUpdated += queueRefresh;
         Lobby.ChatReceived += appendChat;
         SteamNet.AvatarLoaded += onAvatarLoaded;
+        SteamNet.InvitesChanged += updateInvitesButton;
+        updateInvitesButton();
 
         if (chatLog == null)
             return;
@@ -132,6 +145,7 @@ public partial class MultiplayerMenu : Panel
         Lobby.RoomUpdated -= queueRefresh;
         Lobby.ChatReceived -= appendChat;
         SteamNet.AvatarLoaded -= onAvatarLoaded;
+        SteamNet.InvitesChanged -= updateInvitesButton;
     }
 
     private void updateLayout()
@@ -380,10 +394,13 @@ public partial class MultiplayerMenu : Panel
         row.AddChild(S.SharpInput(steamLobbyInput));
 
         var join = S.Button("Join", steamJoinPressed, S.ACCENT, minWidth: 120);
+        invitesButton = S.Button("Invites", () => invitesPanel.Open(), new Color(1, 1, 1, 0.12f), minWidth: 130);
         var host = S.Button("Host on Steam", steamHostPressed, new Color(1, 1, 1, 0.12f), minWidth: 180);
-        join.Disabled = host.Disabled = !SteamNet.Available;
+        join.Disabled = invitesButton.Disabled = host.Disabled = !SteamNet.Available;
         row.AddChild(join);
+        row.AddChild(invitesButton);
         row.AddChild(host);
+        updateInvitesButton();
 
         return card;
     }
@@ -397,6 +414,16 @@ public partial class MultiplayerMenu : Panel
         config.Load(configPath);
 
         return config.GetValue("multiplayer", "name", "").AsString();
+    }
+
+    private void updateInvitesButton()
+    {
+        if (invitesButton == null || !IsInstanceValid(invitesButton))
+            return;
+
+        int count = SteamNet.Invites.Count;
+        invitesButton.Text = count > 0 ? $"Invites ({count})" : "Invites";
+        S.Colorize(invitesButton, count > 0 ? S.BLUE : new Color(1, 1, 1, 0.12f));
     }
 
     private void steamHostPressed()

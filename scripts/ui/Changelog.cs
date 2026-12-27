@@ -15,6 +15,20 @@ public static class Changelog
     public static readonly Release[] RELEASES =
     [
         new(
+            "0.5.1",
+            "Steam invites in one place",
+            [
+                new(
+                    "Steam multiplayer",
+                    [
+                        "New Invites button on the multiplayer page lists the latest invite from each friend, with a count",
+                        "Join an invite with one click, or dismiss it",
+                        "Invites to rooms that have closed disappear on their own",
+                    ]
+                ),
+            ]
+        ),
+        new(
             "0.5.0",
             "Play with friends through Steam",
             [
