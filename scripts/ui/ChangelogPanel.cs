@@ -16,6 +16,7 @@ public partial class ChangelogPanel : CanvasLayer
     private Label title;
     private VBoxContainer versionColumn;
     private VBoxContainer versionList;
+    private ScrollContainer versionScroll;
     private VBoxContainer notes;
     private ScrollContainer notesScroll;
     private Button closeButton;
@@ -68,8 +69,10 @@ public partial class ChangelogPanel : CanvasLayer
         center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         content.AddChild(center);
 
+        // Fixed size, both columns scroll inside it, so more versions never push it off screen
         var card = S.Card(S.BACKGROUND, 28, 24);
         card.CustomMinimumSize = new Vector2(820, 560);
+        card.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         center.AddChild(card);
 
         var column = new VBoxContainer();
@@ -83,12 +86,22 @@ public partial class ChangelogPanel : CanvasLayer
         body.AddThemeConstantOverride("separation", 18);
         column.AddChild(body);
 
-        versionColumn = new VBoxContainer { CustomMinimumSize = new Vector2(170, 0) };
+        versionColumn = new VBoxContainer { CustomMinimumSize = new Vector2(190, 0), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         versionColumn.AddThemeConstantOverride("separation", 6);
         versionColumn.AddChild(S.Label("VERSIONS", 12, S.BOLD, S.FAINT));
-        versionList = new VBoxContainer();
+        versionScroll = new ScrollContainer
+        {
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+        };
+        versionColumn.AddChild(versionScroll);
+        // Room for the scrollbar so it doesn't sit on the buttons
+        var versionMargin = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        versionMargin.AddThemeConstantOverride("margin_right", 10);
+        versionScroll.AddChild(versionMargin);
+        versionList = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         versionList.AddThemeConstantOverride("separation", 6);
-        versionColumn.AddChild(versionList);
+        versionMargin.AddChild(versionList);
         body.AddChild(versionColumn);
 
         notesScroll = new ScrollContainer
@@ -142,6 +155,7 @@ public partial class ChangelogPanel : CanvasLayer
         if (all)
         {
             title.Text = "Release Notes";
+            versionScroll.ScrollVertical = 0;
             select(Changelog.Current);
         }
         else
@@ -169,7 +183,8 @@ public partial class ChangelogPanel : CanvasLayer
     {
         selected = release;
 
-        // Version list, with the open one highlighted
+        // Version list, with the open one highlighted. Rebuilding it shouldn't jump the list back to the top
+        int scroll = versionScroll.ScrollVertical;
         S.Clear(versionList);
 
         foreach (var entry in Changelog.RELEASES)
@@ -182,6 +197,8 @@ public partial class ChangelogPanel : CanvasLayer
 
             versionList.AddChild(button);
         }
+
+        Callable.From(() => versionScroll.ScrollVertical = scroll).CallDeferred();
 
         render([release]);
     }
